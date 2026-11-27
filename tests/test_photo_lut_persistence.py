@@ -706,6 +706,24 @@ class BankRecordLifecycleTests(unittest.TestCase):
                 # The old selection bytes return to 0, still-photo-tools' JPEG choice.
                 self.assertEqual(self.owned(), [0xff00]*5)
 
+    def test_upgrades_from_pre_record_builds(self):
+        # Pre-record builds kept (library tag << 8 | selection) in the pair: tags 1..255, 0 for the built-in
+        # library. Tag 255 is indistinguishable from the record marker and asks for a choice; the built-in
+        # library is recognised by a selection of 2 or more, which still-photo-tools never writes.
+        # Bank B (1) is selected, so copy 0 holds B and copies 1, 3, 4 hold A, C, D.
+        unresolved = 'unresolved'
+        for owned, source, banks, after in [
+                ((0xff00,)*5, 'lost', [unresolved]*4, [0xff00]*5),
+                ((0x0002,)*5, 'migrated', [unresolved]*4, [0xff00]*5),
+                ((0x0000, 0x0003, 0x0000, 0x0000, 0x0000), 'migrated', [unresolved, None, None, None], [0xff00]*5)]:
+            with self.subTest(owned=[hex(v) for v in owned]):
+                self.machine(owned=owned, bank=1)
+                self.stock_write(self.prefix)
+                self.prepare_private(); self.restore_tail()
+                self.assertEqual(self.status(), (source, 'absent', 1, 1))
+                self.assertEqual(self.record(), record_bytes(banks))
+                self.assertEqual(self.owned(), after)
+
     def test_heif_choice_of_an_upgraded_camera_is_kept(self):
         # A camera from upstream v0.5.1 with SDR HEIF chosen in some banks (+6 = 1, no marker) is fresh:
         # the choice is no old photo LUT selection and stays as it is.
