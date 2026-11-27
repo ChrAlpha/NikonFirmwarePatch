@@ -492,4 +492,3 @@ def describe(fit):
             f'{100*r["reachable"]:.1f} %',
             f'  min Cpxs determinant {r["cpxs_min_det"]:.2f}; M1 condition {r["m1_condition"]:.1f}, '
             f'M2 condition {r["m2_condition"]:.1f}']
-
