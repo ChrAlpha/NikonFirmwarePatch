@@ -82,7 +82,7 @@
 - **JPEG 残差按最近一次照片显影判断。** JPEG 是否应用 Log 风格的残差并写入 XMP，取决于最近一次照片显影是否使用了该风格的参数表，而不是该帧自己的那次显影。两者只在连拍期间重新发布风格库时才可能不一致。
 - **实时取景的残差只用于固件取景模式 6。** Log 风格的参数表用于照片取景模式 6、9、11；残差只加在经 CPU 预览路径显示的模式 6 画面上。模式 9、11 只有参数表，精度对应拟合报告的“仅 ISP”。
 - **NEF 内嵌预览不含残差。** Log 风格的 NEF 内嵌预览与 JPEG 来自同一次显影，带有拟合参数表但没有残差。NEF 原始数据保持原样，也不写照片 LUT 元数据。
-- **RAW＋HEIF、RAW 预拍和高速画面捕捉的输出未在模拟器中拍摄验证。** 选择照片 LUT 后，NEF 始终使用独立的压缩预览（即使风格为“关闭”）；RAW＋HEIF 下这改变了输出缓冲的布局。
+- **照片裁切、SDR HEIF、RAW＋HEIF、RAW 预拍和高速画面捕捉的输出未在模拟器中拍摄验证。** 模拟器中 4:3、2.39:1、65:24 的取景带有风格，SDR HEIF 的照片显影使用了 Log 风格的参数表，但这两种拍摄都停在模拟器的图像引擎模型中，没有写出文件。选择照片 LUT 后，NEF 始终使用独立的压缩预览（即使风格为“关闭”）；RAW＋HEIF 下这改变了输出缓冲的布局。
 - **没有发布工具包。** 从当前源码构建时，按[发布包内容和验证流程](releases.md#当前源码未发布)准备补丁单元。
 
 风格库、Log 风格和存储卡载入规则见[照片 LUT 指南](photo-lut.md)。
@@ -161,7 +161,7 @@ Photo LUT (`photo-lut`) exists only in the current source. It is unreleased and 
 - The JPEG residual, and the XMP record with it, depends on whether the most recent still develop used the look's tables, not on the frame's own develop. The two can differ only when a library is republished during a burst.
 - Log-look tables serve photo live-view modes 6, 9 and 11, but the residual reaches only mode 6 frames shown through the CPU preview path. Modes 9 and 11 get the tables only, with the "ISP only" accuracy of the fit report.
 - NEF embedded previews of Log looks come from the same develop as the JPEG and carry the fitted tables without the residual. NEF raw data stays original and gets no Photo LUT metadata.
-- RAW+HEIF, RAW pre-capture and high-speed frame capture outputs have not been captured in the emulator. With Photo LUT installed the NEF always uses its own compressed preview (even with Off), which changes the output buffer layout under RAW+HEIF.
+- Still-crop, SDR HEIF, RAW+HEIF, RAW pre-capture and high-speed frame capture outputs have not been captured in the emulator. There, live view in 4:3, 2.39:1 and 65:24 shows the look and the SDR HEIF still develop uses the Log look's tables, but both captures stop in the emulator's image-engine model without writing a file. With Photo LUT installed the NEF always uses its own compressed preview (even with Off), which changes the output buffer layout under RAW+HEIF.
 - No toolkit is published. To build from the current source, prepare the patch units as described in [release contents and verification](releases.md#current-source-unreleased).
 
 See the [Photo LUT guide](photo-lut.md#english) for the library, Log looks and card load rules.
