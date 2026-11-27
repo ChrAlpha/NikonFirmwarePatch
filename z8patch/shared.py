@@ -11,8 +11,11 @@ STRING_END = 3225                 # without the open-gate E1 strings (v0.4.0 lay
 # Strings kept in their provider's own runtime-rewritten text blocks. With one selected, every shared
 # id is present (unselected ones empty), entry SHARED_END ends the shared text and is never displayed,
 # and the private ids follow it; their last entry ends the table.
+# The photo-lut unit is compiled with its first id (firmware.h Z8_STRING_FIRST): a longer shared range
+# needs both changed together.
 SHARED_END = max(first+count for first,count in STRING_IDS.values())
-PRIVATE_IDS = {'photo-lut': (SHARED_END+1,12)}
+PRIVATE_IDS = {'photo-lut': (3251,12)}
+require(all(first==SHARED_END+1 for first,_ in PRIVATE_IDS.values()),'Private string ids must follow the shared range')
 BANK, CONFIG = 0x40980000, 0x40980F00
 ROWS, EVENTS, PAGE, CALLBACK = 0x3AA4758, 0x3AA4EE8, 0x4BCC2B0, 0x4BF3A80
 VIDEO_ROWS, VIDEO_EVENTS = 0x40A30000, 0x40A31000
