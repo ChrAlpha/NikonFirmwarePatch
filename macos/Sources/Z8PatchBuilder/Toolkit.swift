@@ -50,6 +50,7 @@ struct ToolkitStatus: Sendable {
     var checkedFiles = 0
     var problems: [String] = []
     /// Distinct compilers the units were reviewed with (photo-lut: clang 19; the other groups: Apple clang).
+    /// The app's source mode passes one compiler, which rebuilds every selection only if this has one entry.
     var reviewedCompilers: [String] = []
     var input = InputFacts(bytes: 99_051_117, sha256: "")
     var ok: Bool { problems.isEmpty }

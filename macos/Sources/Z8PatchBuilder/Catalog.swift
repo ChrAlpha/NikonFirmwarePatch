@@ -131,6 +131,7 @@ enum Catalog {
     static private(set) var toolkitTag = "—"
     static private(set) var toolkitCommit = "—"
     static private(set) var linkRef = "main"
+    static private(set) var fileRef = "main"
 
     static func feature(_ id: FeatureID) -> Feature { features.first { $0.id == id }! }
 
@@ -159,10 +160,13 @@ enum Catalog {
         toolkitCommit = commit
         // Development tags (v0.0.0-…) are never published; their documents live on main.
         linkRef = tag.hasPrefix("v0.0.0") || tag == "—" ? "main" : tag
+        // Documents at the bundled toolkit's exact source commit. GitHub resolves commits of this
+        // repository's forks there too, so a toolkit built from a fork links to its own guides.
+        fileRef = commit.count == 40 && commit.allSatisfy(\.isHexDigit) ? commit : linkRef
     }
 
     static func repositoryFile(_ path: String) -> URL {
-        repository.appendingPathComponent("blob").appendingPathComponent(linkRef).appendingPathComponent(path)
+        repository.appendingPathComponent("blob").appendingPathComponent(fileRef).appendingPathComponent(path)
     }
 
     static var releasePage: URL {

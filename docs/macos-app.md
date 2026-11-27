@@ -59,7 +59,7 @@ Z8 补丁构建器是本项目命令行工具的 macOS 图形界面，不另写�
 
 ### 高级选项与设置
 
-- **补丁代码来源。** 默认是“预编译单元（推荐）”，使用工具包内经审阅的预编译单元，不需要编译器。选择“从源码编译”时，应用先检测编译器版本。审阅时使用的是 Apple clang 21.0.0（clang-2100.1.1.101），当前源码中的照片 LUT 单元以 clang 19 审阅；其他编译器必须产生相同的字节、符号与入口地址，否则构建会停止。应用的源码模式用同一个编译器编译所有单元，因此含照片 LUT 的组合请使用预编译单元（命令行可同时给出两个编译器，见[发布包内容和验证流程](releases.md#当前源码未发布)）。
+- **补丁代码来源。** 默认是“预编译单元（推荐）”，使用工具包内经审阅的预编译单元，不需要编译器。选择“从源码编译”时，应用先检测编译器版本。审阅时使用的是 Apple clang 21.0.0（clang-2100.1.1.101），当前源码中的照片 LUT 单元以 clang 19 审阅；其他编译器必须产生相同的字节、符号与入口地址，否则构建会停止。应用的源码模式用同一个编译器编译所有单元，所以工具包含多个审阅编译器时，编译器检测总是提示“与审阅时的编译器不同”；含照片 LUT 的组合请使用预编译单元（命令行可同时给出两个编译器，见[发布包内容和验证流程](releases.md#当前源码未发布)）。
 - **设置。** 可以选择语言、外观（跟随系统、浅色、深色），并查看内置工具包的版本、源提交和文件核对结果，以及版权、仓库、许可证和致谢。“关于”窗口显示应用版本、工具包版本与源提交、仓库链接和版权。
 - **启动自检。** 每次启动时，应用按 `release-manifest.json` 核对内置工具包的每个文件。有缺失或改动时禁用构建，请从 GitHub Releases 重新下载应用。
 
@@ -130,7 +130,7 @@ Cancelling removes the incomplete output. If independent verification or the rea
 
 ### Advanced options and settings
 
-- **Patch code.** Prebuilt units (recommended) is the default. It uses the reviewed prebuilt units in the toolkit and needs no compiler. Compile from source first checks the compiler version. The units were reviewed with Apple clang 21.0.0 (clang-2100.1.1.101), and the current source's Photo LUT unit with clang 19; any other compiler must reproduce the same bytes, symbols and entry points or the build stops. The app's source mode compiles every unit with one compiler, so use the prebuilt units for selections with Photo LUT (the command line accepts both compilers; see [release contents and verification](releases.md#current-source-unreleased)).
+- **Patch code.** Prebuilt units (recommended) is the default. It uses the reviewed prebuilt units in the toolkit and needs no compiler. Compile from source first checks the compiler version. The units were reviewed with Apple clang 21.0.0 (clang-2100.1.1.101), and the current source's Photo LUT unit with clang 19; any other compiler must reproduce the same bytes, symbols and entry points or the build stops. The app's source mode compiles every unit with one compiler, so with a toolkit reviewed with several compilers the compiler check always reports a difference; use the prebuilt units for selections with Photo LUT (the command line accepts both compilers; see [release contents and verification](releases.md#current-source-unreleased)).
 - **Settings.** Choose the language and appearance (System, Light or Dark), and see the bundled toolkit's version, source commit and file check, plus the copyright, repository, license and acknowledgements. The About window shows the app version, the toolkit version and source commit, the repository link and the copyright.
 - **Start-up check.** At every launch the app checks each bundled toolkit file against `release-manifest.json`. If any file is missing or changed, building is disabled; download the app again from GitHub Releases.
 
