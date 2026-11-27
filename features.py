@@ -1,4 +1,4 @@
-"""Compose four feature groups against one exact original C3.11 payload."""
+"""Compose five feature groups against one exact original C3.11 payload."""
 import binascii
 import json
 import re
@@ -9,7 +9,7 @@ from z8prores.menu import Image
 from z8patch.compiled import load
 from z8patch.shared import Strings, VideoMenu, loader
 
-FEATURES = ('video-recording','log-colour','still-photo-tools','raw-precapture')
+FEATURES = ('video-recording','log-colour','still-photo-tools','raw-precapture','photo-lut')
 ROOT = Path(__file__).resolve().parent
 STOCK_SHA = 'f85e0138e2f5e660ece8560de62e0d12cb795e0e14983e50f20b61dce906c46c'
 
@@ -20,12 +20,27 @@ def selected_features(features):
     return [f for f in FEATURES if f in features]
 
 
+def recipes(features):
+    """Reviewed recipes for a selection: the four upstream groups' combinations.json, or, with photo-lut,
+    the overlay combinations-photo-lut.json whose patch rows continue the catalogue of the exact
+    combinations.json it names."""
+    raw=(ROOT/'resources/combinations.json').read_bytes()
+    catalog=json.loads(raw)
+    require(catalog['schema']==2,'Unsupported recipe schema')
+    if 'photo-lut' not in features:
+        return catalog
+    overlay=json.loads((ROOT/'resources/combinations-photo-lut.json').read_text())
+    require(overlay['schema']==2 and overlay['base']==dict(file='resources/combinations.json',sha256=sha(raw),patches=len(catalog['patches'])),
+            'Photo LUT recipes extend a different combinations.json')
+    return dict(profiles=overlay['profiles'],patches=catalog['patches']+overlay['patches'])
+
+
 def compatibility(eg, features):
     chosen = selected_features(features)
     require(len(eg)==81807711 and sha(eg)==STOCK_SHA, 'Incompatible input: exact original C3.11 EG required')
-    recipes=json.loads((ROOT/'resources/combinations.json').read_text())
-    profile=dict(recipes['profiles']['+'.join(chosen)])
-    profile['patches']=[recipes['patches'][i] for i in profile['patches']]
+    recipes_=recipes(chosen)
+    profile=dict(recipes_['profiles']['+'.join(chosen)])
+    profile['patches']=[recipes_['patches'][i] for i in profile['patches']]
     return {'composition':profile}, eg[0x14EAA90:0x14EAA98].decode()
 
 
@@ -40,11 +55,14 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
     if 'log-colour' in chosen:
         modules.append('log-colour')
     photo = 'still-photo-tools' in chosen
+    lut = 'photo-lut' in chosen
     joint = photo and 'video-recording' in chosen
     condition_sources = {}
     img = Image(eg)
     strings,menu=Strings(),VideoMenu(eg)
     detail,callbacks={},{}
+    # What the selected groups install at the sites photo-lut takes over: its fallbacks.
+    lut_colour,lut_refresh=dict.fromkeys(('rgb','nlg','m2','m1','cpxs')),None
 
     def unit(name):
         code,meta=load(name,code_source,compiler)
@@ -118,6 +136,7 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
         part,detail['log']=build_main(eg,code,entries,strings)
         menu.collect(part,0x2E38);merge('log',part)
         callbacks['log']=entries['lg_menu_refresh_hook']
+        lut_colour={hook:entries[f'lg_{hook}_hook'] for hook in lut_colour}
     if 'raw-precapture' in chosen:
         from z8precapture.patcher import edits
         code,meta=load('precapture',code_source,compiler)
@@ -135,6 +154,7 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
         af,_=load('pixelshift-af',code_source,compiler)
         part,detail['pixelshift']=build_main(eg,code,meta['symbols'],af,strings)
         merge('pixelshift',part)
+        lut_refresh=int(meta['symbols']['psm_photo_refresh']['va'],16)
         from z8heif.patcher import build_main as heif
         part, detail['sdr-heif'] = heif(eg,strings,unit)
         merge('sdr-heif',part)
@@ -147,12 +167,18 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
     if 'framing' in modules:
         from z8opengate.e1 import refresh_file_type_rows
         detail['opengate-nraw']['e1']['file_type_page']['rows_rebuilt_after_groups']=refresh_file_type_rows(img)
+    if lut:
+        # Last: photo LUT takes over sites the groups above may own and keeps them as its fallbacks.
+        from z8photolut.patcher import build_main, REFINED
+        code,entries=unit('photo-lut')
+        part,detail['photo-lut']=build_main(eg,bytes(img.new),code,entries,strings,lut_colour,lut_refresh)
+        merge('photo-lut',part,REFINED)
     detail['strings']=strings.emit(img)
     if callbacks:
         code,entries=unit('shared')
         detail['menu']=menu.emit(img,modules,code,entries,callbacks)
     else:detail['menu']=None
-    detail['loader']=loader(img,modules + (['still-photo-tools'] if photo else []))
+    detail['loader']=loader(img,modules + (['still-photo-tools'] if photo else []) + (['photo-lut'] if lut else []))
     rows = [dict(offset=hex(e['offset']),bytes=len(e['new']),purpose=e['purpose'],
                  old_sha256=sha(e['old']),new_sha256=sha(e['new'])) for e in sorted(img.edits,key=lambda r:r['offset'])]
     if check_recipe:

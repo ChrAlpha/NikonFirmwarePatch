@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""All 15 feature selections and integrity failures using an external stock fixture."""
+"""All 31 feature selections and integrity failures using an external stock fixture."""
 import argparse,binascii,concurrent.futures,itertools,json,os,subprocess,sys,tempfile
 from pathlib import Path
 sys.dont_write_bytecode=True
@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from features import FEATURES,build,compatibility,selected_features
 from z8prores.package import Package,require_official_input,sha
 from verify import verify_pair
+from z8patch.compiled import compile_unit,compiler_identity
 
 def need(ok,message):
     if not ok:raise RuntimeError(message)
@@ -34,7 +35,8 @@ def check_selection(names):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--stock',type=Path,required=True)
-    ap.add_argument('--report',type=Path,required=True);ap.add_argument('--compiler',default='/usr/bin/clang')
+    ap.add_argument('--report',type=Path,required=True)
+    ap.add_argument('--compiler',nargs='+',default=['/usr/bin/clang'],help='Clang executables; each unit is checked with the one of its reviewed identity')
     ap.add_argument('--jobs',type=int,default=min(6,os.cpu_count() or 1),help='selections checked in parallel; each worker peaks near 1.5 GB')
     a=ap.parse_args();need(a.jobs>=1,'--jobs must be at least 1')
     need(not a.report.exists(),'Report exists')
@@ -45,7 +47,7 @@ def main():
         except (ValueError,KeyError):rows.append(dict(test=name,result='REJECTED'))
         else:raise RuntimeError('Accepted negative control: '+name)
     try:
-        selections=[[f for f,on in zip(FEATURES,bits) if on] for bits in itertools.product((False,True),repeat=4)][1:]
+        selections=[[f for f,on in zip(FEATURES,bits) if on] for bits in itertools.product((False,True),repeat=len(FEATURES))][1:]
         pool=concurrent.futures.ProcessPoolExecutor(a.jobs,initializer=load_stock,initargs=(str(a.stock),)) if a.jobs>1 else None
         try:
             if pool is None:WORK.update(original=original,pkg=pkg);results=map(check_selection,selections)
@@ -56,10 +58,22 @@ def main():
                 if full:eg,packet=full
         finally:
             if pool is not None:pool.shutdown(cancel_futures=True)
-        # The last selection is all features. Source mode must give the same bytes.
-        source,_=build(pkg.eg,'00.00','t0',list(FEATURES),a.compiler,'source')
-        need(source==eg,'Source/prebuilt mismatch')
-        rows.append(dict(test='all features source/prebuilt equivalence',result='PASS',payload_sha256=sha(source)))
+        # The last selection is all features. Every unit whose reviewed compiler is supplied must compile
+        # to its prebuilt bytes; with all units comparable, source mode gives the same payload.
+        units=json.loads((ROOT/'resources/compiled.json').read_text())['units']
+        identities={compiler_identity(c):c for c in reversed(a.compiler)}
+        comparable=sorted(n for n,u in units.items() if u['compiler'] in identities)
+        need(comparable,'No unit was reviewed with a supplied compiler')
+        for name in comparable:
+            code,_=compile_unit(name,identities[units[name]['compiler']])
+            need(sha(code)==units[name]['sha256'],'Source/prebuilt mismatch: '+name)
+        row=dict(test='source/prebuilt equivalence',result='PASS',compilers=sorted(identities),units=comparable,
+                 not_comparable=sorted(set(units)-set(comparable)))
+        if len(comparable)==len(units):
+            source,_=build(pkg.eg,'00.00','t0',list(FEATURES),a.compiler,'source')
+            need(source==eg,'Source/prebuilt mismatch')
+            row.update(test='all features source/prebuilt equivalence',payload_sha256=sha(source))
+        rows.append(row)
         reject('empty selection',lambda:selected_features([]))
         reject('duplicate selection',lambda:selected_features(['raw-precapture','raw-precapture']))
         reject('unknown selection',lambda:selected_features(['unknown']))
@@ -67,7 +81,8 @@ def main():
         reject('wrong version',lambda:verify_pair(original,packet,list(FEATURES),expected_version='00.01',expected_tag='t0'))
         reject('wrong tag',lambda:verify_pair(original,packet,list(FEATURES),expected_version='00.00',expected_tag='t1'))
         reject('tag without version',lambda:verify_pair(original,packet,list(FEATURES),expected_tag='t0'))
-        for name,at in [('unrelated data',0x2400000),('pre-capture code',0x890010),('shared strings',0x8F0010),('shared bank',0x820000),('D10 hook',0x62E150),('PS11 callback',0x4BF1670)]:
+        for name,at in [('unrelated data',0x2400000),('pre-capture code',0x890010),('shared strings',0x8F0010),('shared bank',0x820000),('D10 hook',0x62E150),('PS11 callback',0x4BF1670),
+                        ('photo LUT code',0x9F0010),('photo LUT text',0xA09010),('photo LUT state',0xA0B010)]:
             bad=bytearray(eg);bad[at]^=1;bad[-2:]=binascii.crc_hqx(bad[:-2],0).to_bytes(2,'big')
             damaged,_=pkg.replace_eg(bytes(bad),'eg2070_0000t0.bi')
             reject('valid checksums with '+name+' changed',lambda:verify_pair(original,damaged,list(FEATURES)))
@@ -91,6 +106,6 @@ def main():
     except Exception as exc:
         failures.append(str(exc));raise
     finally:
-        a.report.write_text(json.dumps(dict(status='FAIL' if failures else 'PASS',scope='15 offline build/envelope checks and explicit negative controls; no camera or CPU execution',tests=rows,failures=failures,checker_sha256=sha(Path(__file__).read_bytes()),input_sha256=sha(original)),indent=2)+'\n')
+        a.report.write_text(json.dumps(dict(status='FAIL' if failures else 'PASS',scope='31 offline build/envelope checks and explicit negative controls; no camera or CPU execution',tests=rows,failures=failures,checker_sha256=sha(Path(__file__).read_bytes()),input_sha256=sha(original)),indent=2)+'\n')
 
 if __name__=='__main__':main()
