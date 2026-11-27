@@ -3156,15 +3156,15 @@
       "resource": "resources/area-formula.bin"
     },
     "photo-lut": {
-      "bytes": 73796,
-      "sha256": "238cdc0222571db9dd2fa37e5104b0695e82d7e0293ba786f48767de1164951e",
+      "bytes": 73972,
+      "sha256": "58db300f0256993cd32e3d1e48518bd12370c8440363b0fe63ef6cb2626117fb",
       "symbols": {
         "$x": {
           "va": "0x40b50ca0",
           "bytes": 0
         },
         "$d": {
-          "va": "0x40b617b0",
+          "va": "0x40b61860",
           "bytes": 0
         },
         "sha_add": {
@@ -3176,15 +3176,15 @@
           "bytes": 344
         },
         "sha_k": {
-          "va": "0x40b61428",
+          "va": "0x40b614d8",
           "bytes": 256
         },
         "basis_keys": {
-          "va": "0x40b60d40",
+          "va": "0x40b60df0",
           "bytes": 64
         },
         "z8_lut_isp_look_id.domain": {
-          "va": "0x40b60d80",
+          "va": "0x40b60e30",
           "bytes": 255
         },
         "sha_u32": {
@@ -3192,27 +3192,27 @@
           "bytes": 40
         },
         "z8_lut_fit_id.domain": {
-          "va": "0x40b60e7f",
+          "va": "0x40b60f2f",
           "bytes": 17
         },
         "z8_lut_look_id.domain": {
-          "va": "0x40b60e90",
+          "va": "0x40b60f40",
           "bytes": 139
         },
         "utf8_minimum": {
-          "va": "0x40b61780",
+          "va": "0x40b61830",
           "bytes": 16
         },
         "z8_lut_validate.domain": {
-          "va": "0x40b60f1b",
+          "va": "0x40b60fcb",
           "bytes": 21
         },
         "skip_trivia": {
-          "va": "0x40b5d5f8",
+          "va": "0x40b5d6a4",
           "bytes": 428
         },
         "attribute_is": {
-          "va": "0x40b5d7a4",
+          "va": "0x40b5d850",
           "bytes": 716
         },
         "emit_record": {
@@ -3220,15 +3220,15 @@
           "bytes": 2304
         },
         "emit_property": {
-          "va": "0x40b5da70",
+          "va": "0x40b5db1c",
           "bytes": 1660
         },
         "emit_hex.hex": {
-          "va": "0x40b61b8f",
+          "va": "0x40b61c3f",
           "bytes": 17
         },
         "emit_number": {
-          "va": "0x40b5e0ec",
+          "va": "0x40b5e198",
           "bytes": 1000
         },
         "choice": {
@@ -3248,15 +3248,15 @@
           "bytes": 64
         },
         "no_library": {
-          "va": "0x40b60fe0",
+          "va": "0x40b61090",
           "bytes": 1088
         },
         "evaluate": {
-          "va": "0x40b5a1f8",
+          "va": "0x40b5a2a4",
           "bytes": 504
         },
         "preview_worker": {
-          "va": "0x40b5e4d4",
+          "va": "0x40b5e580",
           "bytes": 3008
         },
         "preview_callback": {
@@ -3264,7 +3264,7 @@
           "bytes": 696
         },
         "retire_private": {
-          "va": "0x40b5f260",
+          "va": "0x40b5f30c",
           "bytes": 340
         },
         "reset_display_queue": {
@@ -3292,99 +3292,99 @@
           "bytes": 400
         },
         "region_state": {
-          "va": "0x40b58894",
+          "va": "0x40b58940",
           "bytes": 348
         },
         "persist_decide": {
           "va": "0x40b579bc",
-          "bytes": 3008
+          "bytes": 3180
         },
         "card_worker": {
-          "va": "0x40b5fe14",
+          "va": "0x40b5fec0",
           "bytes": 1836
         },
         "record_valid": {
-          "va": "0x40b58d30",
+          "va": "0x40b58ddc",
           "bytes": 596
         },
         "menu_text": {
-          "va": "0x40b58f84",
+          "va": "0x40b59030",
           "bytes": 1284
         },
         "card_text": {
-          "va": "0x40b61580",
+          "va": "0x40b61630",
           "bytes": 264
         },
         "menu_text.representative": {
-          "va": "0x40b61578",
+          "va": "0x40b61628",
           "bytes": 3
         },
         "text_append": {
-          "va": "0x40b5fc40",
+          "va": "0x40b5fcec",
           "bytes": 468
         },
         "develop_m_begin": {
-          "va": "0x40b594a0",
+          "va": "0x40b5954c",
           "bytes": 1812
         },
         "jpeg_worker": {
-          "va": "0x40b5f3b4",
+          "va": "0x40b5f460",
           "bytes": 1200
         },
         "jpeg_output": {
-          "va": "0x40b5af60",
+          "va": "0x40b5b00c",
           "bytes": 824
         },
         "jpeg_lease": {
-          "va": "0x40b5b8a4",
+          "va": "0x40b5b950",
           "bytes": 668
         },
         "developed": {
-          "va": "0x40b5bb40",
+          "va": "0x40b5bbec",
           "bytes": 132
         },
         "jpeg_encode_locked": {
-          "va": "0x40b5bbc4",
+          "va": "0x40b5bc70",
           "bytes": 1104
         },
         "jpeg_encode_locked.capacities": {
-          "va": "0x40b617a0",
+          "va": "0x40b61850",
           "bytes": 16
         },
         "jpeg_encode_locked.offsets": {
-          "va": "0x40b61790",
+          "va": "0x40b61840",
           "bytes": 16
         },
         "jpeg_transform": {
-          "va": "0x40b5f864",
+          "va": "0x40b5f910",
           "bytes": 988
         },
         "z8_photo_lut_text_font.languages": {
-          "va": "0x40b61420",
+          "va": "0x40b614d0",
           "bytes": 5
         },
         "z8_rom_fonts": {
-          "va": "0x40b616bc",
+          "va": "0x40b6176c",
           "bytes": 192
         },
         "desire_bank": {
-          "va": "0x40b5d0a4",
+          "va": "0x40b5d150",
           "bytes": 648
         },
         "trim_frames": {
-          "va": "0x40b5f094",
+          "va": "0x40b5f140",
           "bytes": 460
         },
         "card_publish": {
-          "va": "0x40b60540",
+          "va": "0x40b605ec",
           "bytes": 604
         },
         "card_load": {
-          "va": "0x40b6079c",
+          "va": "0x40b60848",
           "bytes": 1436
         },
         "card_worker.backoff": {
-          "va": "0x40b616a4",
+          "va": "0x40b61754",
           "bytes": 24
         },
         "z8_photo_lut_jpeg_entry": {
@@ -3392,7 +3392,7 @@
           "bytes": 4
         },
         "z8_photo_lut_jpeg": {
-          "va": "0x40b5aefc",
+          "va": "0x40b5afa8",
           "bytes": 100
         },
         "z8_photo_lut_output_alloc_entry": {
@@ -3400,7 +3400,7 @@
           "bytes": 8
         },
         "z8_photo_lut_output_alloc": {
-          "va": "0x40b5a638",
+          "va": "0x40b5a6e4",
           "bytes": 2244
         },
         "z8_photo_lut_medium_entry": {
@@ -3408,7 +3408,7 @@
           "bytes": 12
         },
         "z8_photo_lut_medium": {
-          "va": "0x40b5b298",
+          "va": "0x40b5b344",
           "bytes": 188
         },
         "z8_photo_lut_small_entry": {
@@ -3416,7 +3416,7 @@
           "bytes": 12
         },
         "z8_photo_lut_small": {
-          "va": "0x40b5b354",
+          "va": "0x40b5b400",
           "bytes": 188
         },
         "z8_photo_lut_xmp_entry": {
@@ -3424,7 +3424,7 @@
           "bytes": 8
         },
         "z8_photo_lut_xmp": {
-          "va": "0x40b5c180",
+          "va": "0x40b5c22c",
           "bytes": 1312
         },
         "z8_photo_lut_text_font_entry": {
@@ -3432,7 +3432,7 @@
           "bytes": 12
         },
         "z8_photo_lut_text_font": {
-          "va": "0x40b5c6a0",
+          "va": "0x40b5c74c",
           "bytes": 528
         },
         "z8_photo_lut_boot_entry": {
@@ -3440,7 +3440,7 @@
           "bytes": 164
         },
         "z8_photo_lut_boot": {
-          "va": "0x40b589f0",
+          "va": "0x40b58a9c",
           "bytes": 832
         },
         "z8_photo_lut_frame_entry": {
@@ -3536,7 +3536,7 @@
           "bytes": 168
         },
         "z8_photo_lut_bank_reset_result": {
-          "va": "0x40b5d560",
+          "va": "0x40b5d60c",
           "bytes": 152
         },
         "z8_photo_lut_still_m_entry": {
@@ -3544,11 +3544,11 @@
           "bytes": 64
         },
         "z8_photo_lut_still_m_begin": {
-          "va": "0x40b59488",
+          "va": "0x40b59534",
           "bytes": 24
         },
         "z8_photo_lut_still_m_end": {
-          "va": "0x40b59bb4",
+          "va": "0x40b59c60",
           "bytes": 168
         },
         "z8_photo_lut_still_curve_entry": {
@@ -3556,11 +3556,11 @@
           "bytes": 64
         },
         "z8_photo_lut_still_curve_begin": {
-          "va": "0x40b59c5c",
+          "va": "0x40b59d08",
           "bytes": 296
         },
         "z8_photo_lut_still_curve_end": {
-          "va": "0x40b59d84",
+          "va": "0x40b59e30",
           "bytes": 36
         },
         "z8_photo_lut_live_m_entry": {
@@ -3568,11 +3568,11 @@
           "bytes": 68
         },
         "z8_photo_lut_live_m_begin": {
-          "va": "0x40b59da8",
+          "va": "0x40b59e54",
           "bytes": 136
         },
         "z8_photo_lut_live_m_end": {
-          "va": "0x40b59e30",
+          "va": "0x40b59edc",
           "bytes": 168
         },
         "z8_photo_lut_live_curve_entry": {
@@ -3580,11 +3580,11 @@
           "bytes": 64
         },
         "z8_photo_lut_live_curve_begin": {
-          "va": "0x40b59ed8",
+          "va": "0x40b59f84",
           "bytes": 800
         },
         "z8_photo_lut_live_curve_end": {
-          "va": "0x40b5a3f0",
+          "va": "0x40b5a49c",
           "bytes": 36
         },
         "z8_photo_lut_colour_rgb": {
@@ -3636,7 +3636,7 @@
           "bytes": 0
         },
         "z8_photo_lut_row_refresh": {
-          "va": "0x40b5d32c",
+          "va": "0x40b5d3d8",
           "bytes": 564
         },
         "z8_lut_crc32": {
@@ -3748,37 +3748,37 @@
           "bytes": 692
         },
         "z8_photo_lut_blob_write": {
-          "va": "0x40b5857c",
+          "va": "0x40b58628",
           "bytes": 792
         },
         "z8_photo_lut_output_budget": {
-          "va": "0x40b5a414",
+          "va": "0x40b5a4c0",
           "bytes": 548
         },
         "z8_photo_lut_thumbnail": {
-          "va": "0x40b5b410",
+          "va": "0x40b5b4bc",
           "bytes": 1172
         },
         "z8_photo_lut_file_graph": {
-          "va": "0x40b5c014",
+          "va": "0x40b5c0c0",
           "bytes": 364
         },
         "z8_photo_lut_menu_entry": {
-          "va": "0x40b5c8b0",
+          "va": "0x40b5c95c",
           "bytes": 764
         },
         "z8_photo_lut_menu_ok": {
-          "va": "0x40b5cbac",
+          "va": "0x40b5cc58",
           "bytes": 1272
         },
         "z8_photo_lut_runtime_layout": {
-          "va": "0x40b60f30",
+          "va": "0x40b60fe0",
           "bytes": 172
         }
       },
       "source_sha256": {
-        "z8photolut/src/firmware.c": "48329216e32c0017aebb30d89716f0227bb76541188d78605d24719bbf3a184b",
-        "z8photolut/src/firmware.h": "3ddf06ee5d1feb9f57f16c0dbd1e8ad6f773a8dc576e2e3c40be1feda475100f",
+        "z8photolut/src/firmware.c": "f00298e886a68d30a3d8dc088f114d7639991af8db38be26bea398e862368e50",
+        "z8photolut/src/firmware.h": "b6e52bd94e2bf5634e09271d342b70c7c44eaea443b398a780a1c059da051d58",
         "z8photolut/src/fonts.h": "91980e6e241a0a73c3fcaecf85c979f3c3fb7b057502df88399aa305d9a35864",
         "z8photolut/src/hooks.S": "b545a1e1034e5ccb3215dcd5f81ac9c29740987c24d257e13d24d11c2d93c249",
         "z8photolut/src/lut.c": "946122c81fd16fde73fa399ebf3d0b1dea404c1957a03fcb44d513cffd0eb33c",

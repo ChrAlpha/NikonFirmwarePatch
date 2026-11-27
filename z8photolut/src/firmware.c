@@ -925,10 +925,17 @@ static void persist_decide(const Z8BankRecord *stored)
         record_read(&r);
         source=Z8_SOURCE_RETAINED;store=0;
     } else if(p->blob==Z8_BLOB_ABSENT || p->blob==Z8_BLOB_LOST || p->blob==Z8_BLOB_CORRUPT) {
+        /* The marker alone tells a written record (0xff) from a pre-record
+         * library tag (1..254). Tag 255 reads as a written record whose
+         * record is gone: its banks ask for a choice. Tag 0 (the built-in
+         * library) is told from a never-written camera only by a selection
+         * still-photo-tools cannot have written (2..255); a selection of 1
+         * there is its HEIF choice and is kept. */
         unsigned recorded=p->blob==Z8_BLOB_CORRUPT,legacy=0;
         for(unsigned copy=0;copy<Z8_BANK_COPIES;copy++) {
             uint32_t value=owned(copy);
-            recorded|=value==Z8_OWNED_RECORDED;legacy|=value && value!=Z8_OWNED_RECORDED;
+            recorded|=value==Z8_OWNED_RECORDED;
+            legacy|=(value && value!=Z8_OWNED_RECORDED) || (!value && legacy_choice(copy)>1);
         }
         uint32_t selected=read32(Z8_BANK_INDEX);
         for(unsigned bank=0;bank<Z8_BANKS;bank++) {

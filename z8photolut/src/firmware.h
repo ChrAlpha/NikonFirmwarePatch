@@ -22,11 +22,12 @@
 /* Native photo folder name is a six-byte blob at group6+0 of each of the
  * five 0x2e0-byte photo-bank blobs (current, A..D). Its two alignment bytes
  * are descriptor-unowned and persisted with the blob. The first (+6) is
- * still-photo-tools' JPEG/HEIF choice (z8heif F5 byte), which this group never
- * writes; the second (+7) says whether the bank record below is
- * authoritative (Z8_OWNED_RECORDED) or never written (0). Firmware up to
- * abe1a72 kept a session marker at +7 and its selection at +6 (Z8_LEGACY_CHOICE),
- * read once to migrate such a camera. */
+ * still-photo-tools' JPEG/HEIF choice (z8heif F5 byte, 0 or 1); the second
+ * (+7) says whether the bank record below is authoritative
+ * (Z8_OWNED_RECORDED) or never written (0). Firmware up to abe1a72 kept its
+ * library tag at +7 (1..255, 0 for the built-in library) and its selection
+ * at +6 (Z8_LEGACY_CHOICE); such a camera is migrated once, and only then
+ * does this group write +6, clearing it. */
 #define Z8_OWNED_MARKER UINT64_C(0xa03d482bb)
 #define Z8_LEGACY_CHOICE UINT64_C(0xa03d482ba)
 #define Z8_BANK_STRIDE 0x2e0u
