@@ -925,18 +925,22 @@ static void persist_decide(const Z8BankRecord *stored)
         record_read(&r);
         source=Z8_SOURCE_RETAINED;store=0;
     } else if(p->blob==Z8_BLOB_ABSENT || p->blob==Z8_BLOB_LOST || p->blob==Z8_BLOB_CORRUPT) {
-        /* The marker alone tells a written record (0xff) from a pre-record
-         * library tag (1..254). Tag 255 reads as a written record whose
-         * record is gone: its banks ask for a choice. Tag 0 (the built-in
-         * library) is told from a never-written camera only by a selection
-         * still-photo-tools cannot have written (2..255); a selection of 1
-         * there is its HEIF choice and is kept. */
-        unsigned recorded=p->blob==Z8_BLOB_CORRUPT,legacy=0;
+        /* A pre-record build wrote its library tag at +7 in every copy (1..255;
+         * 0 for the built-in library) and a look position 0..8 at +6; a
+         * recorded camera has the marker 0xff at +7 and at +6 still-photo-
+         * tools' 0 or 1 (or 0xff from builds that marked both bytes). A tag
+         * of 1..254, or any position 2..8, can only be the former. What
+         * remains ambiguous resolves to the current format: marker 0xff with
+         * positions 0 or 1 is a recorded camera whose record is gone (its
+         * banks ask for a choice), and no marker with positions 0 or 1 is a
+         * never-written camera whose 1 is the HEIF choice. */
+        unsigned marked=0,legacy=0;
         for(unsigned copy=0;copy<Z8_BANK_COPIES;copy++) {
-            uint32_t value=owned(copy);
-            recorded|=value==Z8_OWNED_RECORDED;
-            legacy|=(value && value!=Z8_OWNED_RECORDED) || (!value && legacy_choice(copy)>1);
+            uint32_t marker=owned(copy),position=legacy_choice(copy);
+            marked|=marker==Z8_OWNED_RECORDED;
+            legacy|=(marker && marker!=Z8_OWNED_RECORDED) || (position>1 && position<=Z8_LUT_MAX_LOOKS);
         }
+        unsigned recorded=p->blob==Z8_BLOB_CORRUPT || (marked && !legacy);
         uint32_t selected=read32(Z8_BANK_INDEX);
         for(unsigned bank=0;bank<Z8_BANKS;bank++) {
             Z8BankSlot *slot=&r.banks[bank];
@@ -1407,6 +1411,13 @@ static uint32_t develop_curve_begin(unsigned lane,uint64_t record,uint64_t conte
     if(Z8_STATE->magic!=Z8_STATE_MAGIC) return 0;
     __atomic_fetch_add(&l->curve_builds,1,__ATOMIC_RELAXED);
     if(!l->served_choice || !eligible || !main_span(context,8) || !cpu_span(record,Z8_RECORD_TONE+1)) return 0;
+    /* A curve build may come without its M1/M2 build (live view): it is
+     * served only if its own native tone is SDR as well. */
+    if(*(volatile const uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE)!=Z8_TONE_SDR) {
+        lane_served(l,0,0);
+        __atomic_fetch_add(&l->ineligible,1,__ATOMIC_RELAXED);
+        return 0;
+    }
     l->record=record;
     l->saved_curve_tone=*(volatile const uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE);
     *(volatile uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE)=1;
