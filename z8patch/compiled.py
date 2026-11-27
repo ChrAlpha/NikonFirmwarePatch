@@ -47,6 +47,11 @@ for _name, _folder, _base, _limit in (
 ):
     SPECS[_name] = dict(source=_folder+'/hooks.S',folder=_folder,asm_base=_base,limit=_limit,
                         flags=['-target','aarch64-none-elf','-x','assembler-with-cpp'])
+# One translation unit (lut.c, metadata.c, firmware.c and hooks.S) whose hooks lead the code at the cave.
+# Its general_registers check rejects SIMD/FP code, which the native tasks it runs in do not save.
+SPECS['photo-lut'] = dict(source='z8photolut/src/unit.c', flags=FLAGS+['-mno-outline-atomics','-fno-vectorize','-fno-slp-vectorize','-Iz8photolut/src'],
+                          cave=0x40B50000, limit=0x40B68000, entry='z8_photo_lut_jpeg_entry', folder='z8photolut/src',
+                          suffixes=('.c','.h','.S'), general_registers=True)
 
 
 def source_files(name):
