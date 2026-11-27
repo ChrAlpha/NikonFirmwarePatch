@@ -315,7 +315,7 @@ struct CompilerCheck: Sendable {
 
     /// `<compiler> --version` with the same PATH the toolkit uses. Without developer tools the
     /// /usr/bin/clang shim would open an installer dialog, so check xcode-select first.
-    static func run(_ compiler: String, reviewed: String?) async -> CompilerCheck {
+    static func run(_ compiler: String, reviewed: [String]) async -> CompilerCheck {
         let runner = ToolRunner(layout: ToolkitLayout(toolkit: URL(fileURLWithPath: "/"), python: URL(fileURLWithPath: "/usr/bin/false")))
         if !compiler.contains("/") {
             let dev = try? await runner.run(executable: URL(fileURLWithPath: "/usr/bin/xcode-select"), arguments: ["-p"], onLine: { _ in })
@@ -326,6 +326,6 @@ struct CompilerCheck: Sendable {
               out.status == 0, let first = out.stdout.split(separator: "\n").first.map(String.init) else {
             return CompilerCheck(verdict: .missing, versionLine: "")
         }
-        return CompilerCheck(verdict: first == reviewed ? .reviewed : .different, versionLine: first)
+        return CompilerCheck(verdict: reviewed.contains(first) ? .reviewed : .different, versionLine: first)
     }
 }

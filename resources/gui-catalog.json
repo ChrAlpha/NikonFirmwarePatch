@@ -855,6 +855,186 @@
           "zh-Hant": "全按時連同先前的畫面一起儲存：C30 預拍 1 秒最多 30 張。"
         }
       ]
+    },
+    {
+      "id": "photo-lut",
+      "name": {
+        "en": "Photo LUT",
+        "zh-Hans": "照片 LUT",
+        "zh-Hant": "照片 LUT"
+      },
+      "summary": {
+        "en": "3D LUT looks from a card library for JPEG and live view",
+        "zh-Hans": "存储卡风格库中的 3D LUT 风格，作用于 JPEG 与实时取景",
+        "zh-Hant": "記憶卡風格庫中的 3D LUT 風格，套用於 JPEG 與實時顯示"
+      },
+      "intro": {
+        "en": "Adds Photo LUT to the photo shooting menu. Looks live in one library file, Z8LUTLIB.BIN, built on a computer with photo_lut.py from .cube files and loaded from either card; the firmware holds no looks, so changing them needs no rebuild. nikon-sdr looks transform the rendered JPEG; Log-basis looks (N-Log, S-Log3, F-Log2, LogC3 and others) are fitted into the camera’s own Log chain plus a residual grid. Each shooting bank A–D keeps its look across power cycles, and NEF raw data never changes. Unreleased and not verified on a camera.",
+        "zh-Hans": "在照片拍摄菜单中新增“照片 LUT”。风格保存在一个风格库文件 Z8LUTLIB.BIN 中，在电脑上用 photo_lut.py 由 .cube 文件制作，从任一存储卡载入；固件不含任何风格，增删风格不必重新构建。nikon-sdr 风格作用于相机渲染后的 JPEG；Log 基准风格（N-Log、S-Log3、F-Log2、LogC3 等）拟合为相机自身 Log 处理链的参数表与残差网格。A–D 各拍摄菜单库分别保存风格，开机后自动恢复；NEF 原始数据始终不变。尚未发布，未经实机验证。",
+        "zh-Hant": "在相片拍攝選單中新增「照片 LUT」。風格存放在一個風格庫檔案 Z8LUTLIB.BIN 中，在電腦上以 photo_lut.py 由 .cube 檔案製作，並從任一記憶卡載入；韌體不含任何風格，增刪風格不必重新建置。nikon-sdr 風格套用於相機渲染後的 JPEG；Log 基準風格（N-Log、S-Log3、F-Log2、LogC3 等）擬合為相機自身 Log 處理鏈的參數表與殘差網格。A–D 各拍攝選單庫分別儲存風格，開機後自動恢復；NEF 原始資料始終不變。尚未發布，未經實機驗證。"
+      },
+      "includes": [
+        {
+          "en": "Up to eight looks from Z8LUTLIB.BIN on either card",
+          "zh-Hans": "从任一存储卡的 Z8LUTLIB.BIN 载入最多 8 个风格",
+          "zh-Hant": "從任一記憶卡的 Z8LUTLIB.BIN 載入最多 8 個風格"
+        },
+        {
+          "en": "nikon-sdr looks on the rendered JPEG and live view",
+          "zh-Hans": "nikon-sdr 风格作用于渲染后的 JPEG 与实时取景",
+          "zh-Hant": "nikon-sdr 風格套用於渲染後的 JPEG 與實時顯示"
+        },
+        {
+          "en": "Log-basis looks through the camera’s Log chain",
+          "zh-Hans": "Log 基准风格经相机自身的 Log 处理链显影",
+          "zh-Hant": "Log 基準風格經相機自身的 Log 處理鏈顯影"
+        },
+        {
+          "en": "A look per shooting bank A–D, restored at power-on",
+          "zh-Hans": "A–D 拍摄菜单库各自的风格，开机自动恢复",
+          "zh-Hant": "A–D 拍攝選單庫各自的風格，開機自動恢復"
+        },
+        {
+          "en": "Look provenance in the JPEG’s XMP",
+          "zh-Hans": "JPEG 的 XMP 记录风格来源",
+          "zh-Hant": "JPEG 的 XMP 記錄風格來源"
+        }
+      ],
+      "camera_entry": {
+        "en": "Photo LUT",
+        "zh-Hans": "照片 LUT",
+        "zh-Hant": "照片 LUT"
+      },
+      "limits": [
+        {
+          "level": "caution",
+          "title": {
+            "en": "Not verified on a camera",
+            "zh-Hans": "未经实机验证",
+            "zh-Hant": "未經實機驗證"
+          },
+          "detail": {
+            "en": "The evidence is host tests, firmware code run in Unicorn and the QEMU emulator, whose image pipeline does not apply colour tables.",
+            "zh-Hans": "目前的证据仅为宿主测试、在 Unicorn 中执行的固件代码和 QEMU 模拟器；模拟器的图像管线不应用颜色参数表。",
+            "zh-Hant": "目前的證據僅為主機測試、在 Unicorn 中執行的韌體程式碼與 QEMU 模擬器；模擬器的影像管線不套用色彩參數表。"
+          },
+          "source": {
+            "path": "docs/known-issues.md",
+            "quote": "没有任何实机验证"
+          }
+        },
+        {
+          "level": "caution",
+          "title": {
+            "en": "An unavailable look blocks shooting",
+            "zh-Hans": "所选风格不可用时不能拍摄",
+            "zh-Hant": "所選風格無法使用時不能拍攝"
+          },
+          "detail": {
+            "en": "Until the selected bank’s look is restored from the card, the camera does not release; choose Off to shoot.",
+            "zh-Hans": "所选菜单库的风格从存储卡恢复之前，相机不会释放快门；选择“关闭”即可拍摄。",
+            "zh-Hant": "所選選單庫的風格從記憶卡恢復之前，相機不會釋放快門；選擇「關閉」即可拍攝。"
+          },
+          "source": {
+            "path": "docs/photo-lut.md",
+            "quote": "风格恢复前阻止拍摄"
+          }
+        },
+        {
+          "level": "note",
+          "title": {
+            "en": "Keep the library file on the card",
+            "zh-Hans": "请保留卡上的风格库文件",
+            "zh-Hant": "請保留記憶卡上的風格庫檔案"
+          },
+          "detail": {
+            "en": "The camera saves each bank’s choice, but the looks themselves stay in Z8LUTLIB.BIN and are read from the card at power-on.",
+            "zh-Hans": "相机保存各菜单库的选择，风格本身仍在 Z8LUTLIB.BIN 中，开机时从存储卡读取。",
+            "zh-Hant": "相機儲存各選單庫的選擇，風格本身仍在 Z8LUTLIB.BIN 中，開機時從記憶卡讀取。"
+          },
+          "source": {
+            "path": "docs/photo-lut.md",
+            "quote": "风格网格仍保存在卡上的 `Z8LUTLIB.BIN`"
+          }
+        },
+        {
+          "level": "note",
+          "title": {
+            "en": "HEIF gets only part of a Log look",
+            "zh-Hans": "HEIF 只带 Log 风格的一部分",
+            "zh-Hant": "HEIF 只帶 Log 風格的一部分"
+          },
+          "detail": {
+            "en": "nikon-sdr looks apply to JPEG only; SDR HEIF carries a Log look’s fitted tables without the residual. Choose JPEG for the full look.",
+            "zh-Hans": "nikon-sdr 风格只作用于 JPEG；SDR HEIF 带有 Log 风格的拟合参数表，但没有残差。需要完整风格时请选择 JPEG。",
+            "zh-Hant": "nikon-sdr 風格只套用於 JPEG；SDR HEIF 帶有 Log 風格的擬合參數表，但沒有殘差。需要完整風格時請選擇 JPEG。"
+          },
+          "source": {
+            "path": "docs/known-issues.md",
+            "quote": "HEIF 只带 Log 风格的参数表部分"
+          }
+        },
+        {
+          "level": "note",
+          "title": {
+            "en": "Compiling Log looks needs extra Python packages",
+            "zh-Hans": "编译 Log 风格需要额外的 Python 包",
+            "zh-Hant": "編譯 Log 風格需要額外的 Python 套件"
+          },
+          "detail": {
+            "en": "numpy, scipy and colour-science, only on the computer that builds the library; the camera and the firmware build need none.",
+            "zh-Hans": "numpy、scipy 和 colour-science，只在制作风格库的电脑上需要；相机和固件构建都不需要。",
+            "zh-Hant": "numpy、scipy 與 colour-science，只在製作風格庫的電腦上需要；相機與韌體建置都不需要。"
+          },
+          "source": {
+            "path": "docs/photo-lut.md",
+            "quote": "numpy、scipy、colour-science：仅编译需要"
+          }
+        }
+      ],
+      "docs": [
+        {
+          "title": {
+            "en": "Photo LUT: libraries, Log looks and card loading",
+            "zh-Hans": "照片 LUT：风格库、Log 风格与存储卡载入",
+            "zh-Hant": "照片 LUT：風格庫、Log 風格與記憶卡載入"
+          },
+          "path": "docs/photo-lut.md"
+        },
+        {
+          "title": {
+            "en": "Known issues",
+            "zh-Hans": "已知问题",
+            "zh-Hant": "已知問題"
+          },
+          "path": "docs/known-issues.md"
+        },
+        {
+          "title": {
+            "en": "Feature groups",
+            "zh-Hans": "功能组说明",
+            "zh-Hant": "功能組說明"
+          },
+          "path": "docs/feature-groups.md"
+        }
+      ],
+      "guide": [
+        {
+          "en": "Copy Z8LUTLIB.BIN to a card. In the photo shooting menu open Photo LUT and choose Load LUTs from card.",
+          "zh-Hans": "把 Z8LUTLIB.BIN 复制到存储卡。照片拍摄菜单 →“照片 LUT”，选择“从存储卡载入 LUT”。",
+          "zh-Hant": "把 Z8LUTLIB.BIN 複製到記憶卡。相片拍攝選單 →「照片 LUT」，選擇「從記憶卡載入 LUT」。"
+        },
+        {
+          "en": "Choose a look for the current shooting bank; banks A–D keep their own choice.",
+          "zh-Hans": "为当前拍摄菜单库选择风格；A–D 各菜单库分别保存。",
+          "zh-Hant": "為目前的拍攝選單庫選擇風格；A–D 各選單庫分別儲存。"
+        },
+        {
+          "en": "Live view and JPEGs show the look; NEF raw data stays unchanged.",
+          "zh-Hans": "实时取景和 JPEG 带有该风格；NEF 原始数据不变。",
+          "zh-Hant": "實時顯示與 JPEG 帶有該風格；NEF 原始資料不變。"
+        }
+      ]
     }
   ]
 }

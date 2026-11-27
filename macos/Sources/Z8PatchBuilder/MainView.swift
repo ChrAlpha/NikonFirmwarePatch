@@ -631,7 +631,7 @@ struct ExportSection: View {
                         .pickerStyle(.radioGroup)
                         Text(model.codeSource == .prebuilt
                              ? lang.t("Uses the reviewed prebuilt units in the toolkit; no compiler needed.")
-                             : lang.t("Reviewed with \(model.toolkit.reviewedCompiler ?? "Apple clang"); any other compiler must reproduce the same bytes, symbols and entry points or the build stops."))
+                             : lang.t("Reviewed with \(model.toolkit.reviewedCompilers.isEmpty ? "Apple clang" : model.toolkit.reviewedCompilers.joined(separator: " / ")); any other compiler must reproduce the same bytes, symbols and entry points or the build stops."))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if model.codeSource == .source {

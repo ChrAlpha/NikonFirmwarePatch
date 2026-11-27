@@ -28,7 +28,7 @@ Z8 补丁构建器是本项目命令行工具的 macOS 图形界面，不另写�
 <img src="images/macos-app-main-zh.png" width="820" alt="主窗口：已添加原厂固件，四组功能全选，右侧检查器显示视频录制" />
 
 1. **添加原厂固件。** 把 `Z_8_0311.bin` 拖进窗口，或点“选择文件…”。应用先核对文件长度和 SHA-256，再运行工具包的兼容检查。只接受完整的原厂 Z8 C 3.11；C 3.12、下载不完整或已经打过补丁的文件会被拒绝。官方下载地址见 [README](../README.md)。
-2. **选择功能。** 左侧四张功能卡片可以单独勾选，也可以任意组合，也可以全选。点按卡片，右侧检查器显示所选功能的：
+2. **选择功能。** 左侧的功能卡片可以单独勾选，也可以任意组合，也可以全选。点按卡片，右侧检查器显示所选功能的：
    - 功能介绍；
    - 相机中的入口；
    - 操作演示动画；
@@ -59,7 +59,7 @@ Z8 补丁构建器是本项目命令行工具的 macOS 图形界面，不另写�
 
 ### 高级选项与设置
 
-- **补丁代码来源。** 默认是“预编译单元（推荐）”，使用工具包内经审阅的预编译单元，不需要编译器。选择“从源码编译”时，应用先检测编译器版本。审阅时使用的是 Apple clang 21.0.0（clang-2100.1.1.101）；其他编译器必须产生相同的字节、符号与入口地址，否则构建会停止。
+- **补丁代码来源。** 默认是“预编译单元（推荐）”，使用工具包内经审阅的预编译单元，不需要编译器。选择“从源码编译”时，应用先检测编译器版本。审阅时使用的是 Apple clang 21.0.0（clang-2100.1.1.101），当前源码中的照片 LUT 单元以 clang 19 审阅；其他编译器必须产生相同的字节、符号与入口地址，否则构建会停止。应用的源码模式用同一个编译器编译所有单元，因此含照片 LUT 的组合请使用预编译单元（命令行可同时给出两个编译器，见[发布包内容和验证流程](releases.md#当前源码未发布)）。
 - **设置。** 可以选择语言、外观（跟随系统、浅色、深色），并查看内置工具包的版本、源提交和文件核对结果，以及版权、仓库、许可证和致谢。“关于”窗口显示应用版本、工具包版本与源提交、仓库链接和版权。
 - **启动自检。** 每次启动时，应用按 `release-manifest.json` 核对内置工具包的每个文件。有缺失或改动时禁用构建，请从 GitHub Releases 重新下载应用。
 
@@ -99,7 +99,7 @@ With the same input, groups and identity, the `.bin` is byte-identical to the co
 <img src="images/macos-app-main-en.png" width="820" alt="Main window with the original firmware added, all four groups selected and Video Recording in the inspector" />
 
 1. **Add the original firmware.** Drop `Z_8_0311.bin` on the window or click Choose File…. The app checks the length and SHA-256, then runs the toolkit's compatibility check. Only the complete original Z8 C 3.11 is accepted; C 3.12, incomplete downloads and patched files are refused. See the [README](../README.md#english) for the official download.
-2. **Choose feature groups.** Tick any of the four cards on the left, in any combination, or select all. Selecting a card shows its details in the inspector on the right:
+2. **Choose feature groups.** Tick any of the cards on the left, in any combination, or select all. Selecting a card shows its details in the inspector on the right:
    - description;
    - camera controls;
    - operation guide animation;
@@ -130,7 +130,7 @@ Cancelling removes the incomplete output. If independent verification or the rea
 
 ### Advanced options and settings
 
-- **Patch code.** Prebuilt units (recommended) is the default. It uses the reviewed prebuilt units in the toolkit and needs no compiler. Compile from source first checks the compiler version. The units were reviewed with Apple clang 21.0.0 (clang-2100.1.1.101); any other compiler must reproduce the same bytes, symbols and entry points or the build stops.
+- **Patch code.** Prebuilt units (recommended) is the default. It uses the reviewed prebuilt units in the toolkit and needs no compiler. Compile from source first checks the compiler version. The units were reviewed with Apple clang 21.0.0 (clang-2100.1.1.101), and the current source's Photo LUT unit with clang 19; any other compiler must reproduce the same bytes, symbols and entry points or the build stops. The app's source mode compiles every unit with one compiler, so use the prebuilt units for selections with Photo LUT (the command line accepts both compilers; see [release contents and verification](releases.md#current-source-unreleased)).
 - **Settings.** Choose the language and appearance (System, Light or Dark), and see the bundled toolkit's version, source commit and file check, plus the copyright, repository, license and acknowledgements. The About window shows the app version, the toolkit version and source commit, the repository link and the copyright.
 - **Start-up check.** At every launch the app checks each bundled toolkit file against `release-manifest.json`. If any file is missing or changed, building is disabled; download the app again from GitHub Releases.
 

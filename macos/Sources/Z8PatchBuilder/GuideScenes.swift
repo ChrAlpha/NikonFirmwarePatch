@@ -51,6 +51,7 @@ struct FeatureGuide {
         .logColour: (12, [(0, 4), (4, 8), (8, 12)]),
         .stillPhotoTools: (24, [(0, 4), (4, 8), (8, 12), (12, 16), (16, 20), (20, 24)]),
         .rawPrecapture: (12, [(0, 4), (4, 8), (8, 12)]),
+        .photoLut: (12, [(0, 4), (4, 8), (8, 12)]),
     ]
 
     static func of(_ id: FeatureID) -> FeatureGuide {
@@ -380,6 +381,8 @@ enum CamStr {
     static let off = CamText("Off", "关闭", "關閉")                                                       // 375
     static let viewAssist = CamText("VIEW ASSIST", "色彩显示辅助", "顯示輔助")                             // 1504 (chip)
     static let primarySlot = CamText("Primary slot selection", "主插槽选择", "主插槽選擇")                  // 1013
+    static let shootingBank = CamText("Shooting menu bank", "拍摄菜单库", "拍攝選單庫")                     // 1011
+    static let extendedBanks = CamText("Extended menu banks", "扩展拍摄菜单库", "延伸拍攝選單庫")            // 1012
     static let secondarySlot = CamText("Secondary slot function", "第二插槽的功能", "副插槽功能")            // 1014
     static let imageArea = CamText("Image area", "图像区域", "影像區域")                                    // 772
     static let chooseImageArea = CamText("Choose image area", "选择图像区域", "選擇影像區域")                // 775
@@ -407,6 +410,12 @@ enum CamStr {
     static let psNew = CamText("new", "未合成", "未合成")
     static let psMerged = CamText("merged", "已合成", "已合成")
     static let psShots = CamText(" shots ", "张", "張")
+    // Photo LUT text (z8photolut/patcher.py MENU_TEXT, firmware.c card_text), ids 3251 on.
+    static let photoLUT = CamText("Photo LUT", "照片 LUT", "照片 LUT")
+    static let loadLUTs = CamText("Load LUTs from card", "从存储卡载入 LUT", "從記憶卡載入 LUT")
+    static func lutsLoaded(_ n: Int, slot: Int) -> CamText {
+        CamText("Card LUTs: \(n) loaded (slot \(slot))", "存储卡 LUT：已载入 \(n) 个（卡槽 \(slot)）", "記憶卡 LUT：已載入 \(n) 個（卡槽 \(slot)）")
+    }
 }
 
 /// Frame size labels: English "×" with three spaces before a two-digit rate, Chinese "x" with two.
@@ -462,6 +471,23 @@ private func imageAreas(_ lang: Lang) -> [CamRow] {
     return zip(["FX", "DX", "4:3", "1:1", "16:9", "2.39", "XPan"], lang == .en ? en : zh).map { CamRow(text: $0.1, badge: $0.0) }
 }
 
+/// PHOTO SHOOTING MENU from its top: Photo LUT sits below Extended menu banks (emulator screenshot).
+private func lutMenuRows(_ lang: Lang, value: String) -> [CamRow] {
+    [CamRow(text: CamStr.shootingBank(lang), value: "A"),
+     CamRow(text: CamStr.extendedBanks(lang), value: "OFF", chevron: false),
+     CamRow(text: CamStr.photoLUT(lang), value: value),
+     CamRow(text: CamStr.storageFolder(lang), value: "NCZ_8"),
+     CamRow(text: CamStr.fileNaming(lang), value: "DSC"),
+     CamRow(text: CamStr.primarySlot(lang), value: "CFe")]
+}
+
+/// Photo LUT page: Off, the card row (its result once loaded), then the looks as "N. Name".
+private func lutRows(_ lang: Lang, loaded: Bool) -> [CamRow] {
+    let card = loaded ? CamStr.lutsLoaded(3, slot: 1) : CamStr.loadLUTs
+    let looks: [String] = loaded ? ["1. Film A", "2. Provia", "3. Teal & Orange"] : []
+    return [CamRow(text: CamStr.off(lang)), CamRow(text: card(lang))] + looks.map { CamRow(text: $0) }
+}
+
 /// A pixel-shift group row: English puts count and state in the row, Chinese in a right-hand column.
 private func psGroup(_ lang: Lang, _ path: String, _ shots: Int, merged: Bool, checked: Bool) -> CamRow {
     let state = (merged ? CamStr.psMerged : CamStr.psNew)(lang)
@@ -485,6 +511,7 @@ struct GuideScene: View {
         case .logColour: log
         case .stillPhotoTools: photo
         case .rawPrecapture: precapture
+        case .photoLut: lut
         }
     }
 
@@ -735,6 +762,52 @@ struct GuideScene: View {
             .padding(10)
         }
         .frame(width: W, height: H)
+    }
+
+    // Photo LUT: Photo LUT in the photo shooting menu → Load LUTs from card → a look for the bank →
+    // live view takes the look, then the JPEG has it and the NEF stays as shot.
+    @ViewBuilder private var lut: some View {
+        if t < 4 {
+            Pages(t: t, at: 1.5) {
+                CamMenu(title: CamStr.photoMenu(lang), centeredTitle: true, rows: lutMenuRows(lang, value: CamStr.off(lang)),
+                        cursor: stepped(t, [(0, 0), (0.4, 2)]), press: flash(t, 1.2), rail: 0, back: false)
+            } second: {
+                CamMenu(title: CamStr.photoLUT(lang), rows: lutRows(lang, loaded: t >= 3.1),
+                        cursor: stepped(t, [(0, 0), (2.1, 1)]), press: flash(t, 2.8), rail: 0)
+            }
+        } else if t < 8 {
+            Pages(t: t, at: 6.2) {
+                CamMenu(title: CamStr.photoLUT(lang), rows: lutRows(lang, loaded: true),
+                        cursor: stepped(t, [(0, 1), (4.5, 3)], glide: 0.5), press: flash(t, 5.8), rail: 0)
+            } second: {
+                CamMenu(title: CamStr.photoMenu(lang), centeredTitle: true, rows: lutMenuRows(lang, value: "2. Provia"),
+                        cursor: 2, rail: 0, back: false)
+            }
+        } else {
+            lutView(wipe: prog(t, 8.3, 9.6), shot: 10.4)
+        }
+    }
+
+    /// Live view wiping from native to the look, the shutter, then the outputs: the JPEG with the look
+    /// and the NEF as shot.
+    private func lutView(wipe: Double, shot: Double) -> some View {
+        let saved = prog(t, shot + 0.2, shot + 0.5)
+        return ZStack(alignment: .topLeading) {
+            Landscape(trueAspect: 1.5)
+            Landscape(trueAspect: 1.5)
+                .colorMultiply(Color(red: 1, green: 0.93, blue: 0.8))
+                .saturation(1.25)
+                .mask(alignment: .leading) { Rectangle().frame(width: Cam.w * CGFloat(wipe)) }
+            Color.white.opacity(0.8 * flash(t, shot))
+            HStack(spacing: 6) {
+                Spacer()
+                Chip(text: "2. Provia", accent: wipe > 0.5 && saved < 0.5)
+                Chip(text: "JPEG", accent: saved > 0.5)
+                Chip(text: "NEF RAW")
+            }
+            .padding(10)
+        }
+        .frame(width: Cam.w, height: Cam.h)
     }
 
     // RAW pre-capture: C30 · RAW · HE★ and DX → half-press buffering → full press keeps earlier frames.
