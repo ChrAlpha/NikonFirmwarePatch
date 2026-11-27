@@ -326,7 +326,11 @@ struct CompilerCheck: Sendable {
               out.status == 0, let first = out.stdout.split(separator: "\n").first.map(String.init) else {
             return CompilerCheck(verdict: .missing, versionLine: "")
         }
-        // One compiler rebuilds every selection only when every unit was reviewed with it.
-        return CompilerCheck(verdict: reviewed == [first] ? .reviewed : .different, versionLine: first)
+        return CompilerCheck(verdict: verdict(first, reviewed: reviewed), versionLine: first)
+    }
+
+    /// One compiler rebuilds every selection only when every unit was reviewed with it.
+    static func verdict(_ versionLine: String, reviewed: [String]) -> Verdict {
+        reviewed == [versionLine] ? .reviewed : .different
     }
 }

@@ -213,7 +213,11 @@ final class BuildIntegrationTests: XCTestCase {
         let prebuilt = try await BuildPipeline(runner: ToolRunner(layout: env.layout))
             .run(request(env, features, folder: dir.appendingPathComponent("prebuilt"))) { _ in }
         XCTAssertEqual(source.sha256, prebuilt.sha256)
-        let check = await CompilerCheck.run("/usr/bin/clang", reviewed: Toolkit.inspect(env.layout).0.reviewedCompilers)
-        XCTAssertEqual(check.verdict, .reviewed, check.versionLine)
+        // Apple clang rebuilt these four groups, but the toolkit's units were reviewed with two compilers, so
+        // the check cannot promise that one compiler rebuilds every selection.
+        let reviewed = Toolkit.inspect(env.layout).0.reviewedCompilers
+        let check = await CompilerCheck.run("/usr/bin/clang", reviewed: reviewed)
+        XCTAssertTrue(reviewed.contains(check.versionLine), check.versionLine)
+        XCTAssertEqual(check.verdict, reviewed.count == 1 ? .reviewed : .different, check.versionLine)
     }
 }

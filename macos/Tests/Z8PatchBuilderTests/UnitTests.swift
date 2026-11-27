@@ -6,6 +6,14 @@ final class UnitTests: XCTestCase {
     static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+    /// Green only when every unit was reviewed with the chosen compiler (photo-lut and the other groups differ).
+    func testCompilerVerdictCoversEveryUnit() {
+        XCTAssertEqual(CompilerCheck.verdict("A", reviewed: ["A"]), .reviewed)
+        XCTAssertEqual(CompilerCheck.verdict("A", reviewed: ["A", "B"]), .different)
+        XCTAssertEqual(CompilerCheck.verdict("C", reviewed: ["A"]), .different)
+        XCTAssertEqual(CompilerCheck.verdict("A", reviewed: []), .different)
+    }
+
     func testRepositoryCatalogParses() throws {
         let data = try Data(contentsOf: Self.repo.appendingPathComponent("resources/gui-catalog.json"))
         let parsed = try Catalog.parse(data)
