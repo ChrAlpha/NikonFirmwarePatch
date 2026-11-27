@@ -300,6 +300,25 @@ class DevelopLaneTests(unittest.TestCase):
                     state = self.lane(m, lane)
                     self.assertEqual((state['choice'], state['builds'], state['refused'], state['ineligible']), (0, (1, 1, 0, 0), 0, 1))
 
+    def test_a_curve_build_alone_of_another_tone_stays_native(self):
+        # After a served SDR build the tone changes; a curve build without its M1/M2 build (live view does this)
+        # must see its own native tone, take no lane, and end the lane's look.
+        look = isp_look('Log', residual=CYCLE)
+        for tone in (1, 2):
+            for p, lane in ((LIVE, 1), (STILL, 0)):
+                with self.subTest(tone=tone, pipeline=p.name):
+                    m = self.machine((look,), 1)
+                    self.build(m, p)
+                    m.mem_write(p.settings+0xBC, struct.pack('<I', tone))
+                    m.mem_write(p.record+0x31, bytes([tone]))
+                    entry = f'z8_photo_lut_{p.name}_curve_entry'
+                    self.wrapper(m, entry, p.params_c)
+                    curve = self.during[THUNK[entry]]
+                    self.assertEqual((curve['record_tone'], curve['provider'][lane*7+1]), (tone, 0))
+                    self.assertEqual(m.mem_read(p.record+0x31, 1)[0], tone)
+                    state = self.lane(m, lane)
+                    self.assertEqual((state['choice'], state['ineligible']), (0, 1))
+
     def test_still_develop_and_live_view_are_served_at_the_same_time(self):
         first = isp_look('A', residual=CYCLE, m1=[1000, 30, -6, 12, 990, 22, 0, -20, 1044])
         second = isp_look('B', m1=[900, 0, 0, 0, 1024, 0, 0, 0, 1100])

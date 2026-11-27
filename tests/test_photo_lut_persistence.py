@@ -707,13 +707,16 @@ class BankRecordLifecycleTests(unittest.TestCase):
                 self.assertEqual(self.owned(), [0xff00]*5)
 
     def test_upgrades_from_pre_record_builds(self):
-        # Pre-record builds kept (library tag << 8 | selection) in the pair: tags 1..255, 0 for the built-in
-        # library. Tag 255 is indistinguishable from the record marker and asks for a choice; the built-in
-        # library is recognised by a selection of 2 or more, which still-photo-tools never writes.
-        # Bank B (1) is selected, so copy 0 holds B and copies 1, 3, 4 hold A, C, D.
+        # Pre-record builds kept (library tag << 8 | position) in the pair: tags 1..255, 0 for the built-in
+        # library, positions 0..8. A tag of 1..254 or a position of 2..8 identifies them; tag 255 or 0 with
+        # positions 0/1 only reads as the current format (a recorded camera whose record is gone, or a
+        # never-written camera whose 1 is the HEIF choice). Bank B (1) is selected, so copy 0 holds B and
+        # copies 1, 3, 4 hold A, C, D.
         unresolved = 'unresolved'
         for owned, source, banks, after in [
+                ((0xff00, 0xff01, 0xff00, 0xff00, 0xff02), 'migrated', [unresolved, None, None, unresolved], [0xff00]*5),
                 ((0xff00,)*5, 'lost', [unresolved]*4, [0xff00]*5),
+                ((0xff01, 0xff00, 0xff01, 0xff00, 0xff01), 'lost', [unresolved]*4, [0xff01, 0xff00, 0xff01, 0xff00, 0xff01]),
                 ((0x0002,)*5, 'migrated', [unresolved]*4, [0xff00]*5),
                 ((0x0000, 0x0003, 0x0000, 0x0000, 0x0000), 'migrated', [unresolved, None, None, None], [0xff00]*5)]:
             with self.subTest(owned=[hex(v) for v in owned]):
