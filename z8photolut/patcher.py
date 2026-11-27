@@ -329,14 +329,15 @@ def photo_menu(img, base, entries, previous):
     require(base[HIDE_LIST-BASE:HIDE_LIST-BASE+4] == movz(1, HIDE_STOCK), 'Photo menu hide list differs')
     hidden = list(HIDE_ITEMS) if count == HIDE_COUNT_STOCK else [HIDE_ITEMS[0]] if count == movz(2, 1, True) else None
     require(hidden is not None, 'Photo menu hide count differs')
-    shown = [item for item in hidden if item != 0x2CAA]
-    if shown and shown[0] != HIDE_ITEMS[0]:
-        img.put(HIDE_LIST-BASE, movz(1, HIDE_STOCK+4*HIDE_ITEMS.index(shown[0])),
-                f'photo menu hide list starts at item {shown[0]:#x}', expect=movz(1, HIDE_STOCK))
-    img.put(HIDE_COUNT-BASE, movz(2, len(shown), True), f'photo menu hides {len(shown)} item(s); photo LUT row 2 shown', expect=count)
+    still_hidden = [item for item in hidden if item != 0x2CAA]
+    if still_hidden and still_hidden[0] != HIDE_ITEMS[0]:
+        img.put(HIDE_LIST-BASE, movz(1, HIDE_STOCK+4*HIDE_ITEMS.index(still_hidden[0])),
+                f'photo menu hide list starts at item {still_hidden[0]:#x}', expect=movz(1, HIDE_STOCK))
+    img.put(HIDE_COUNT-BASE, movz(2, len(still_hidden), True), f'photo menu hides {len(still_hidden)} item(s); photo LUT row 2 shown',
+            expect=count)
     img.put(REFRESH, struct.pack('<Q', entries['z8_photo_lut_menu_refresh']), 'photo menu refresh: previous owner, then the photo LUT row',
             expect=struct.pack('<Q', previous))
-    return dict(hidden=[hex(i) for i in shown], refresh=hex(entries['z8_photo_lut_menu_refresh']), previous_refresh=hex(previous))
+    return dict(hidden=[hex(i) for i in still_hidden], refresh=hex(entries['z8_photo_lut_menu_refresh']), previous_refresh=hex(previous))
 
 
 def build_main(stock, base, code, entries, strings):
