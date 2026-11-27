@@ -973,17 +973,17 @@
     },
     {
       "offset": "0x9f0000",
-      "bytes": 73972,
+      "bytes": 73924,
       "purpose": "photo-lut: photo LUT native code",
-      "old_sha256": "0a0fcb2e2d89bfcc0ccb79b9ee079df7fc7e286f7ba48d58ef53a4f14ae306cf",
-      "new_sha256": "58db300f0256993cd32e3d1e48518bd12370c8440363b0fe63ef6cb2626117fb"
+      "old_sha256": "db61fea777e812138f374f244dacf2ecba26eb6f3d2ccfd54914dc1e46cbbbe8",
+      "new_sha256": "ee4319e042e37754239595ab49a7fe63e99c1f357833e98a331b0c0b479bf9dc"
     },
     {
       "offset": "0xa08000",
       "bytes": 1360,
       "purpose": "photo-lut: photo LUT option page: layout, rows, transitions, callbacks, page",
       "old_sha256": "e5fa86d863f367b89108b44b23ea6b051f772ee32636442cc4dc9f5de35c44d7",
-      "new_sha256": "61d996bde44bec617ddb59f1203624007e1bb5745dc302c84e678e4b7b0f0a19"
+      "new_sha256": "100135ccd539733daa12affec77632125486cfee6cd592cd646af7852777fe30"
     },
     {
       "offset": "0xa09000",
@@ -1067,28 +1067,28 @@
       "bytes": 4,
       "purpose": "photo-lut: isolate JPEG thumbnail from NEF",
       "old_sha256": "5e6c1f3692577202b635da2d8dbeb44f848752a34e4a65525891885732d4c30b",
-      "new_sha256": "40be915d6109e1afecbc9287995a39cdb2ca992aa4402f26058d8eb9e71d4a7d"
+      "new_sha256": "be22618282b037d58dd5e4148d335410a4f82ba5fad1501261af914400b0e50c"
     },
     {
       "offset": "0xd51784",
       "bytes": 4,
       "purpose": "photo-lut: serialize the dedicated JPEG thumbnail",
       "old_sha256": "c243bde1ced175dc9ffe08b05bc05b3dcd4923200c9f739550bbfb6e33f05f09",
-      "new_sha256": "34342baa64f1219c5f98b51293ea347445bb3272cc300e273228d11e1cd56682"
+      "new_sha256": "b95f7140573cc0b5f07eb867cb7bec24751f87dfd452e90f9758d290aa8775b0"
     },
     {
       "offset": "0xd51dc0",
       "bytes": 4,
       "purpose": "photo-lut: serialize the dedicated JPEG thumbnail",
       "old_sha256": "15a1e57e48e1695fd9e7cfc91820f0b3e53381b9b609e1afc91f55d9150ce1cd",
-      "new_sha256": "16704691ce2c020c8466cf096b14417f2757065a4ed380191a30de386b9c649c"
+      "new_sha256": "3ad0d97ca98fe4851d81e7b69ed28959d0a7dd41ed8683a40fa3bfa29749650b"
     },
     {
       "offset": "0xe38958",
       "bytes": 4,
       "purpose": "photo-lut: include the private JPEG reservation in native capture capacity",
       "old_sha256": "378263c1aba0952c6ba361b1dfa12fddcc313ed13f18f8cf60164a135d7968f2",
-      "new_sha256": "efd29f5a2d91729cd090fba8454ffd470e60820032bbd830ea076e5075755b6e"
+      "new_sha256": "aff8986473b29c651b3386954ef1979f6dc02ced01af8815affe67401a7ac4f6"
     },
     {
       "offset": "0xeb248c",
@@ -1102,7 +1102,7 @@
       "bytes": 4,
       "purpose": "photo-lut: photo LUT bank record: blob-16 store with the bank record",
       "old_sha256": "1f728eb78952c3f1b215e88e7d8cc8e8b00bc68d88f5729875128c7159c8c4f1",
-      "new_sha256": "8bdedd2ce3ca0d050e8f8c0b7dde7efca401c0994240aeb2378645a3865e162a"
+      "new_sha256": "d10ad66f9ebe258ef9aa760b7632b572c30e7fa9b913976ced29bf7dabb96f09"
     },
     {
       "offset": "0xeb2924",
@@ -1561,10 +1561,10 @@
     },
     {
       "offset": "0x9f0000",
-      "bytes": 73972,
+      "bytes": 73924,
       "purpose": "photo-lut: photo LUT native code (fallbacks: menu_refresh_base -> 0x409902ec)",
-      "old_sha256": "0a0fcb2e2d89bfcc0ccb79b9ee079df7fc7e286f7ba48d58ef53a4f14ae306cf",
-      "new_sha256": "17fdf7a9bc56832c919ff13b54c2c56f5bb661a4bb7db858f7a7894caed57014"
+      "old_sha256": "db61fea777e812138f374f244dacf2ecba26eb6f3d2ccfd54914dc1e46cbbbe8",
+      "new_sha256": "c0ceaa1a79fb191681038a2a99e41f4f4586b0313c3a3b9e17f3374b290d3a7a"
     },
     {
       "offset": "0x4bf1690",
@@ -1582,10 +1582,10 @@
     },
     {
       "offset": "0x9f0000",
-      "bytes": 73972,
+      "bytes": 73924,
       "purpose": "photo-lut: photo LUT native code (fallbacks: colour_rgb_fallback -> 0x40b00000, colour_nlg_fallback -> 0x40b00050, colour_m2_fallback -> 0x40b00090, colour_m1_fallback -> 0x40b000e0, colour_cpxs_fallback -> 0x40b00130)",
-      "old_sha256": "0a0fcb2e2d89bfcc0ccb79b9ee079df7fc7e286f7ba48d58ef53a4f14ae306cf",
-      "new_sha256": "e6848557625decb5468fdfe1e3b45194c3cb2fa27bef27d2367883419e7994b6"
+      "old_sha256": "db61fea777e812138f374f244dacf2ecba26eb6f3d2ccfd54914dc1e46cbbbe8",
+      "new_sha256": "8147f05005380920d936d540e10a80292cca38bed7dfaa612ec73a7ea992f09a"
     },
     {
       "offset": "0xfb6010",
@@ -1631,10 +1631,10 @@
     },
     {
       "offset": "0x9f0000",
-      "bytes": 73972,
+      "bytes": 73924,
       "purpose": "photo-lut: photo LUT native code (fallbacks: colour_rgb_fallback -> 0x40b00000, colour_nlg_fallback -> 0x40b00050, colour_m2_fallback -> 0x40b00090, colour_m1_fallback -> 0x40b000e0, colour_cpxs_fallback -> 0x40b00130, menu_refresh_base -> 0x409902ec)",
-      "old_sha256": "0a0fcb2e2d89bfcc0ccb79b9ee079df7fc7e286f7ba48d58ef53a4f14ae306cf",
-      "new_sha256": "41a0201a7a2fec7e725273cf643a091067b4dc97c8fbecc3b8a200d86c34c9cc"
+      "old_sha256": "db61fea777e812138f374f244dacf2ecba26eb6f3d2ccfd54914dc1e46cbbbe8",
+      "new_sha256": "fc2cfcca0de2210c7ea79aeba80252a60092b9461c93d1d8b44903c36121060a"
     },
     {
       "offset": "0x91c000",
