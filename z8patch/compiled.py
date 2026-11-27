@@ -5,6 +5,7 @@ No compiler fallback, downloads, firmware reads or writes to the repository.
 import functools
 import json
 import os
+import shutil
 from pathlib import Path
 import struct
 import subprocess
@@ -89,9 +90,10 @@ def compile_unit(name, compiler='clang'):
         spec['flags']=[*spec['flags'],*[f'-D{k}={v:#x}' for k,v in sorted(asm_defines().items())]]
     with tempfile.TemporaryDirectory(prefix='nikon-patch-compile-') as folder:
         obj = Path(folder)/'patch.o'
-        # Include paths in the flags are relative to the repository root, where the compiler runs; a
-        # compiler given by path is resolved from the caller's directory first, a bare name from PATH.
-        executable = os.path.abspath(compiler) if os.path.dirname(compiler) else compiler
+        # Include paths in the flags are relative to the repository root, where the compiler runs; the
+        # compiler, a path or a name looked up in PATH, is resolved from the caller's directory first.
+        found = compiler if os.path.dirname(compiler) else shutil.which(compiler)
+        executable = os.path.abspath(found) if found else compiler
         cmd = [executable,*spec['flags'],'-c',str(ROOT/spec['source']),'-o',str(obj)]
         result = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
         require(result.returncode==0, 'Compiler failed: '+result.stderr[-5000:])
