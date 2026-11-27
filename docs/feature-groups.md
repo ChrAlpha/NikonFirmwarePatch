@@ -1,4 +1,4 @@
-# 四组安装选项 / Four feature groups
+# 五组安装选项 / Five feature groups
 
 [简体中文](#简体中文) · [English](#english)
 
@@ -10,8 +10,9 @@
 | `log-colour` | N-Log、S-Log3、Log3G10 选择及相关显示与标签 | Log 设定 |
 | `still-photo-tools` | SDR HEIF、4:3／2.39:1／65:24 照片裁切、像素位移合成 | 色调模式 › SDR文件格式、选择图像区域、像素变化合成 |
 | `raw-precapture` | C15／C30 RAW 预拍（FX／DX，HE／HE★，画质沿用普通菜单） | 释放模式、图像品质、RAW录制 |
+| `photo-lut`（未发布） | 照片 LUT：存储卡风格库（最多 8 个），`nikon-sdr` 与 Log 基准风格，A–D 拍摄菜单库各自保存，JPEG 记录风格来源 | 照片拍摄菜单 › 照片 LUT |
 
-每组都可以单独从原厂 C 3.11 构建，也可一次选择多组，共 15 种非空组合。构建选项决定安装哪些功能，机内菜单决定每项功能如何使用。先选好所需的组，再从原厂包一次构建完整固件；不要在已经修改的固件上继续叠加。
+每组都可以单独从原厂 C 3.11 构建，也可一次选择多组，共 31 种非空组合。`photo-lut` 叠加在前四组之上，尚未发布，也未经实机验证；不选它时，构建出的固件与 v0.5.1 逐字节相同（15 种组合的配方即 v0.5.1 的 `resources/combinations.json`），选择它的 16 种组合记录在 `resources/combinations-photo-lut.json`。构建选项决定安装哪些功能，机内菜单决定每项功能如何使用。先选好所需的组，再从原厂包一次构建完整固件；不要在已经修改的固件上继续叠加。
 
 照片菜单、i 菜单和指定的 Fn 键均可选择七种画幅。2.39:1 在各画质使用同一套几何参数。C15 至 C120 会临时切到 JPEG 并禁用 HEIF，退出后恢复当前菜单库的偏好。选择无损 RAW 时，C15/C30 显示高效率★；C15/C30 支持 RAW 预拍。像素位移合成需要无损压缩的源文件。
 
@@ -25,7 +26,7 @@
 
 v0.4.0 及更早的组名不能用于 v0.5.0，当前 CLI 会拒绝，不会自动换成新组。复现旧包时使用对应版本的源码或工具包。
 
-功能指南：[N-RAW 3:2](opengate-nraw.md)、[反挤压](anamorphic.md)、[ProRes](prores.md)、[H.265](h265.md)、[Log](log-colour.md)、[SDR HEIF](sdr-heif.md)、[照片裁切](photo-crop.md)、[像素位移](pixelshift.md)、[RAW 预拍](raw-precapture.md)。
+功能指南：[N-RAW 3:2](opengate-nraw.md)、[反挤压](anamorphic.md)、[ProRes](prores.md)、[H.265](h265.md)、[Log](log-colour.md)、[SDR HEIF](sdr-heif.md)、[照片裁切](photo-crop.md)、[像素位移](pixelshift.md)、[RAW 预拍](raw-precapture.md)、[照片 LUT](photo-lut.md)。
 
 ## English
 
@@ -35,8 +36,9 @@ v0.4.0 及更早的组名不能用于 v0.5.0，当前 CLI 会拒绝，不会自�
 | `log-colour` | N-Log, S-Log3 and Log3G10 with matching display and labels | Log settings |
 | `still-photo-tools` | SDR HEIF, 4:3 / 2.39:1 / 65:24 still crops, pixel-shift merge | Tone mode › SDR file format, Choose image area, Pixel shift merge |
 | `raw-precapture` | C15/C30 RAW pre-capture (FX/DX, HE/HE★, ordinary quality menu) | Release mode, Image quality, RAW recording |
+| `photo-lut` (unreleased) | Photo LUT: a card library of up to eight looks, `nikon-sdr` and Log-basis looks, a choice per shooting bank A–D, provenance in the JPEG | Photo shooting menu › Photo LUT |
 
-Each group builds on its own from the original C 3.11 image, and several groups can be combined in one build: 15 nonempty combinations. Build options decide which features are installed; camera menus decide how each one is used. Choose the groups first and build the complete firmware once from the original package; do not layer patches onto modified firmware.
+Each group builds on its own from the original C 3.11 image, and several groups can be combined in one build: 31 nonempty combinations. `photo-lut` is layered on the other four, unreleased and not verified on a camera; without it the firmware is byte-identical to v0.5.1 (the recipes of those 15 combinations are v0.5.1's `resources/combinations.json`), and the 16 combinations with it are recorded in `resources/combinations-photo-lut.json`. Build options decide which features are installed; camera menus decide how each one is used. Choose the groups first and build the complete firmware once from the original package; do not layer patches onto modified firmware.
 
 The photo menu, i menu and assigned Fn button offer the same seven image areas. The 2.39:1 crop uses the same geometry at every quality. C15 through C120 select JPEG and disable HEIF until an ordinary release mode restores the active bank’s preference. Lossless RAW is shown as HE★ at C15 and C30. C15 and C30 support RAW pre-capture. Pixel-shift merge requires losslessly compressed source groups.
 
@@ -50,4 +52,4 @@ The photo menu, i menu and assigned Fn button offer the same seven image areas. 
 
 Group names from v0.4.0 and earlier are not accepted by v0.5.0; the CLI rejects them rather than substituting new groups. Use the matching release's source or toolkit to reproduce an older package.
 
-Guides: [N-RAW 3:2](opengate-nraw.md), [desqueeze](anamorphic.md), [ProRes](prores.md), [H.265](h265.md), [Log](log-colour.md), [SDR HEIF](sdr-heif.md), [still crops](photo-crop.md), [pixel shift](pixelshift.md), [RAW pre-capture](raw-precapture.md).
+Guides: [N-RAW 3:2](opengate-nraw.md), [desqueeze](anamorphic.md), [ProRes](prores.md), [H.265](h265.md), [Log](log-colour.md), [SDR HEIF](sdr-heif.md), [still crops](photo-crop.md), [pixel shift](pixelshift.md), [RAW pre-capture](raw-precapture.md), [Photo LUT](photo-lut.md#english).

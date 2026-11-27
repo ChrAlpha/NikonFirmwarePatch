@@ -20,6 +20,8 @@
 
 Nikon Z8 C 3.11 实验补丁的离线构建工具。提供四组可独立选择的功能，并可一次构建任意组合。本版为 **v0.5.1**，修复 v0.5.0 中 N-RAW 4.1K 3:2 的取景冻结、录制中触屏对焦卡顿和取景器回放花屏，见[更新日志](CHANGELOG.md)。v0.5.0 新增了 N-RAW 4.1K 3:2（最高 120p）、SDR HEIF 和三种照片裁切比例，功能介绍视频见 [B 站](https://www.bilibili.com/video/BV1siygzeEDW/)。[下载工具包与校验清单](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.1)。
 
+**当前源码另含尚未发布的第五组 `photo-lut`（照片 LUT），也未经实机验证。** 它叠加在这四组之上，v0.5.1 工具包不含它；不选它时，构建出的固件与 v0.5.1 逐字节相同。目前的证据仅为宿主测试、在 Unicorn 中执行的固件代码和 QEMU 模拟器。见[照片 LUT](docs/photo-lut.md)。
+
 **使用风险。** 这是实验固件，构建或安装可能造成数据丢失、卡损坏或相机故障。离线检查不等于实机安全保证，请勿用于不可替代的工作。无担保及责任条款见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE.md)。
 
 | 构建选项 | 功能 |
@@ -28,14 +30,15 @@ Nikon Z8 C 3.11 实验补丁的离线构建工具。提供四组可独立选择�
 | `log-colour` | Log 菜单选择 N-Log／BT.2020、S-Log3／S-Gamut3.Cine、Log3G10／REDWideGamutRGB，含标签、图标和显示辅助 |
 | `still-photo-tools` | SDR HEIF（10 位 `.HIF`）、4:3／2.39:1／65:24 照片裁切、机内像素位移合成 |
 | `raw-precapture` | C15/C30 RAW 预拍（FX/DX，HE／HE★，画质沿用普通菜单） |
+| `photo-lut` | 照片拍摄菜单“照片 LUT”：从存储卡 `Z8LUTLIB.BIN` 载入最多 8 个 3D LUT 风格，按 A–D 菜单库选择，作用于 JPEG 和照片模式实时取景；Log 风格在电脑上拟合，由相机的 Log 处理链显影。未发布，未实机验证 |
 
-N-RAW 3:2 是单独的视频文件类型，ProRes 与 H.265 仍为 16:9；反挤压可关闭。SDR HEIF 与新增画幅用于普通照片。SDR HEIF 的写法针对 macOS、iPhone、Windows 11 照片和小米相册做了适配，见 [SDR HEIF 兼容性](docs/sdr-heif.md#兼容性)；新增画幅在照片菜单、i 菜单和指定的 Fn 键中均可选择。C15 至 C120 的压缩照片使用 JPEG，C15/C30 预拍沿用原有 FX/DX 和 NEF／JPEG 输出。像素位移合成需要完整的 FX 无损 NEF 组，预拍输出不适用。Log 录像使用经实拍标定的矩阵与常量 Cpxs；S-Log3 沿用原厂截零，Log3G10 录像不含 RED 的 F 映射。刷入其他固件之前，请先把照片的图像区域改回 FX。
+N-RAW 3:2 是单独的视频文件类型，ProRes 与 H.265 仍为 16:9；反挤压可关闭。SDR HEIF 与新增画幅用于普通照片。SDR HEIF 的写法针对 macOS、iPhone、Windows 11 照片和小米相册做了适配，见 [SDR HEIF 兼容性](docs/sdr-heif.md#兼容性)；新增画幅在照片菜单、i 菜单和指定的 Fn 键中均可选择。C15 至 C120 的压缩照片使用 JPEG，C15/C30 预拍沿用原有 FX/DX 和 NEF／JPEG 输出。像素位移合成需要完整的 FX 无损 NEF 组，预拍输出不适用。Log 录像使用经实拍标定的矩阵与常量 Cpxs；S-Log3 沿用原厂截零，Log3G10 录像不含 RED 的 F 映射。刷入其他固件之前，请先把照片的图像区域改回 FX。照片 LUT 的风格库用 `photo_lut.py` 管理、复制到存储卡，与固件分开，增删风格不必重新构建固件；NEF 原始数据不变。
 
-四组有 15 种非空组合。v0.4.0 的 `framing / video-quality / photo-tools` 和更早的 `prores / precapture / pixelshift / opengate-nraw` 都不被当前 CLI 接受，也不会静默换成新组；新旧组的对应见[四组说明](docs/feature-groups.md)。需要复现旧包时使用对应旧发布源码与工具包。
+五组有 31 种非空组合；不含 `photo-lut` 的 15 种与 v0.5.1 逐字节相同。v0.4.0 的 `framing / video-quality / photo-tools` 和更早的 `prores / precapture / pixelshift / opengate-nraw` 都不被当前 CLI 接受，也不会静默换成新组；新旧组的对应见[功能组说明](docs/feature-groups.md)。需要复现旧包时使用对应旧发布源码与工具包。
 
 ### 获取固件与工具包
 
-下载 [toolkit ZIP](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip)，按 [SHA256SUMS.txt](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/SHA256SUMS.txt) 核对后解压。工具包含有构建和核验固件所需的全部文件，即源码、配方、测试和二十个经审阅的预编译补丁单元，另附许可证和文字说明。截图和色彩报告不在工具包内，请在 GitHub 上查看，或下载同一版本的 Source code 归档。GitHub 自动生成的 Source code 归档和 Git 克隆不带预编译单元。工具源码、预编译单元及配方须来自同一版。
+下载 [toolkit ZIP](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip)，按 [SHA256SUMS.txt](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/SHA256SUMS.txt) 核对后解压。工具包含有构建和核验固件所需的全部文件，即源码、配方、测试和二十个经审阅的预编译补丁单元，另附许可证和文字说明。截图和色彩报告不在工具包内，请在 GitHub 上查看，或下载同一版本的 Source code 归档。GitHub 自动生成的 Source code 归档和 Git 克隆不带预编译单元。工具源码、预编译单元及配方须来自同一版。当前源码在这二十个单元之外新增 `photo-lut` 单元，尚无工具包提供；从源码组装的方法见[发布包内容和验证流程](docs/releases.md#当前源码未发布)。
 
 同一 release 另有两个附件，校验值同样列在 SHA256SUMS.txt：
 
@@ -80,7 +83,7 @@ python -m pip install -r requirements.txt
 python patch.py Z_8_0311.bin --check
 ```
 
-以下命令使用工具包的默认预编译模式。直接从 Git 源码构建时，在构建命令末尾加 `--code-source source --compiler clang`；已核对的编译器为 Apple clang 21.0.0（clang-2100.1.1.101）。其他编译器须产生相同字节、符号与入口地址。缺少或损坏预编译单元时工具会停止。
+以下命令使用工具包的默认预编译模式。直接从 Git 源码构建时，在构建命令末尾加 `--code-source source --compiler clang`；已核对的编译器为 Apple clang 21.0.0（clang-2100.1.1.101），当前源码的 `photo-lut` 单元以 clang 19 核对，见 `resources/compiled.json`。`--compiler` 可给多个编译器，每个单元使用与其审阅记录身份一致的那个；`photo-lut` 与其他组同时选择时须给出两者，例如 `--compiler clang /path/to/clang-19`。其他编译器须产生相同字节、符号与入口地址。缺少或损坏预编译单元时工具会停止。
 
 ```sh
 # 单独构建视频录制组。
@@ -88,10 +91,13 @@ python patch.py Z_8_0311.bin --features video-recording --version 04.08 --tag p0
 
 # 全选四组，版本号用于标识本次输出。
 python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture --version 04.08 --tag p0 --output build/all
-# v0.5.1 四组全选、版本 04.08、tag p0：build/all/Z_8_0408.bin 的 SHA-256
+# v0.5.1 四组全选、版本 04.08、tag p0：build/all/Z_8_0408.bin 的 SHA-256（当前源码相同）
 # 73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5
 
-# 交互选择四组；预编译工具包默认不调用编译器。
+# 加上照片 LUT（未发布，需用当前源码构建）。
+python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture photo-lut --version 04.08 --tag p0 --output build/all-lut
+
+# 交互选择功能组；预编译工具包默认不调用编译器。
 python patch.py Z_8_0311.bin --interactive --version 04.08 --tag p0 --output build/chosen
 ```
 
@@ -109,12 +115,13 @@ python verify.py Z_8_0311.bin build/all/Z_8_0408.bin --features video-recording 
 
 ### 功能说明与验证
 
-- [四组结构与迁移](docs/feature-groups.md)
+- [功能组结构与迁移](docs/feature-groups.md)
 - [N-RAW 3:2 与 N-RAW 四档](docs/opengate-nraw.md)、[反挤压](docs/anamorphic.md)
 - [ProRes](docs/prores.md)、[H.265](docs/h265.md)
 - [Log 设置与后期流程](docs/log-colour.md)、[色彩报告：中文](docs/log-colour-report.md)／[English](docs/log-colour-report.en.md)、[后期 F LUT](luts/README.md)
 - [SDR HEIF](docs/sdr-heif.md)、[照片裁切比例](docs/photo-crop.md)、[像素位移合成](docs/pixelshift.md)
 - [RAW 预拍](docs/raw-precapture.md)
+- [照片 LUT：风格库、Log 风格与存储卡载入](docs/photo-lut.md)（未发布，未实机验证）
 - [当前验证](docs/validation.md)、[已知问题](docs/known-issues.md)、[更新日志](CHANGELOG.md)
 
 [发布包内容和验证流程](docs/releases.md)列出维护者回归命令；构建组合回归可运行 `python tests/validate_combinations.py --stock /path/to/Z_8_0311.bin --report build/combinations.json`，需要审阅过的源码编译器。
@@ -133,6 +140,8 @@ python verify.py Z_8_0311.bin build/all/Z_8_0408.bin --features video-recording 
 
 This offline toolkit builds experimental patches for the original Nikon Z8 C 3.11 firmware. Select any of four feature groups or combine them in one build. The current release is **v0.5.1**. It fixes the N-RAW 4.1K 3:2 live-view freeze, stalls from touch AF during recording and viewfinder playback corruption in v0.5.0; see the [changelog](CHANGELOG.md). v0.5.0 added N-RAW 4.1K 3:2 up to 120p, SDR HEIF and three still crop ratios. [Download the toolkit and checksums](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.1).
 
+**The current source also has an unreleased fifth group, `photo-lut` (Photo LUT), not verified on a camera.** It is layered on the four groups and not in the v0.5.1 toolkit; without it the firmware is byte-identical to v0.5.1. The evidence so far is host tests, firmware code executed in Unicorn and the QEMU emulator. See [Photo LUT](docs/photo-lut.md#english).
+
 **Risk of use.** Building or installing experimental firmware can cause data loss, card corruption or camera malfunction. Offline checks cannot guarantee safe operation on a camera. Avoid using experimental firmware for irreplaceable work. See the warranty and liability terms in [LICENSE](LICENSE) and [NOTICE](NOTICE.md).
 
 | Build group | Included features |
@@ -141,14 +150,15 @@ This offline toolkit builds experimental patches for the original Nikon Z8 C 3.1
 | `log-colour` | N-Log / BT.2020, S-Log3 / S-Gamut3.Cine or Log3G10 / REDWideGamutRGB, with labels, icons and view assist |
 | `still-photo-tools` | SDR HEIF (10-bit `.HIF`), 4:3 / 2.39:1 / 65:24 still crops and in-camera pixel-shift merge |
 | `raw-precapture` | C15/C30 RAW pre-capture in FX/DX with HE/HE★, using the ordinary quality menu |
+| `photo-lut` | Photo LUT in the photo shooting menu: up to eight 3D LUT looks loaded from `Z8LUTLIB.BIN` on a card, chosen per shooting bank A–D, applied to JPEGs and photo-mode live view; Log looks are fitted on the computer and developed through the camera’s Log chain. Unreleased and not verified on a camera |
 
-N-RAW 3:2 is a separate movie file type; ProRes and H.265 stay 16:9, and desqueeze can be turned off. SDR HEIF and the added image areas apply to ordinary photos. SDR HEIF is written to display correctly in macOS, iPhone, Windows 11 Photos and the Xiaomi gallery; see [SDR HEIF compatibility](docs/sdr-heif.md#compatibility). The added areas are available in the photo menu, the i menu and an assigned Fn button. C15 through C120 use JPEG for compressed photos, and C15/C30 pre-capture keeps its FX/DX and NEF/JPEG output. Pixel-shift merging requires a complete group of lossless FX NEFs, which excludes pre-capture output. Log recording uses camera-calibrated matrices and constant chroma compensation (Cpxs). S-Log3 retains stock clipping at zero; Log3G10 recording omits RED’s F mapping. Return the photo image area to FX before installing other firmware.
+N-RAW 3:2 is a separate movie file type; ProRes and H.265 stay 16:9, and desqueeze can be turned off. SDR HEIF and the added image areas apply to ordinary photos. SDR HEIF is written to display correctly in macOS, iPhone, Windows 11 Photos and the Xiaomi gallery; see [SDR HEIF compatibility](docs/sdr-heif.md#compatibility). The added areas are available in the photo menu, the i menu and an assigned Fn button. C15 through C120 use JPEG for compressed photos, and C15/C30 pre-capture keeps its FX/DX and NEF/JPEG output. Pixel-shift merging requires a complete group of lossless FX NEFs, which excludes pre-capture output. Log recording uses camera-calibrated matrices and constant chroma compensation (Cpxs). S-Log3 retains stock clipping at zero; Log3G10 recording omits RED’s F mapping. Return the photo image area to FX before installing other firmware. Photo LUT libraries are managed with `photo_lut.py` and copied to a card independently of the firmware, so changing looks needs no rebuild; NEF raw data stays unchanged.
 
-There are 15 nonempty combinations. The current CLI rejects the v0.4.0 names `framing / video-quality / photo-tools` and the earlier `prores / precapture / pixelshift / opengate-nraw` rather than substituting new groups; [the group guide](docs/feature-groups.md#english) maps old groups to new ones. To reproduce an earlier package, use that release’s source and toolkit.
+There are 31 nonempty combinations; the 15 without `photo-lut` are byte-identical to v0.5.1. The current CLI rejects the v0.4.0 names `framing / video-quality / photo-tools` and the earlier `prores / precapture / pixelshift / opengate-nraw` rather than substituting new groups; [the group guide](docs/feature-groups.md#english) maps old groups to new ones. To reproduce an earlier package, use that release’s source and toolkit.
 
 ### Get the firmware and toolkit
 
-Download the [toolkit ZIP](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip), check it against [SHA256SUMS.txt](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/SHA256SUMS.txt), then extract it. The toolkit holds everything needed to build and verify firmware: source, recipes, tests and twenty reviewed precompiled patch units, plus the license and text guides. Screenshots and the colour report are not in the toolkit; view them on GitHub or download the Source code archive of the same release. Git clones and GitHub’s automatic source archives do not include the precompiled units. Use tools, patch units and recipes from the same release.
+Download the [toolkit ZIP](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip), check it against [SHA256SUMS.txt](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.1/SHA256SUMS.txt), then extract it. The toolkit holds everything needed to build and verify firmware: source, recipes, tests and twenty reviewed precompiled patch units, plus the license and text guides. Screenshots and the colour report are not in the toolkit; view them on GitHub or download the Source code archive of the same release. Git clones and GitHub’s automatic source archives do not include the precompiled units. Use tools, patch units and recipes from the same release. The current source adds the `photo-lut` unit to these twenty, and no toolkit provides it yet; [release contents and verification](docs/releases.md#current-source-unreleased) explains how to assemble it.
 
 The release has two more downloads, also listed in SHA256SUMS.txt:
 
@@ -193,7 +203,7 @@ Check the input firmware.
 python patch.py Z_8_0311.bin --check
 ```
 
-The commands below use the toolkit’s default prebuilt mode. When building directly from Git source, append `--code-source source --compiler clang` to the build command. The reviewed compiler is Apple clang 21.0.0 (clang-2100.1.1.101). Any other compiler must reproduce the pinned bytes, symbols and entry addresses. Missing or damaged prebuilt units stop the build.
+The commands below use the toolkit’s default prebuilt mode. When building directly from Git source, append `--code-source source --compiler clang` to the build command. The reviewed compiler is Apple clang 21.0.0 (clang-2100.1.1.101); the current source’s `photo-lut` unit was reviewed with clang 19, as recorded in `resources/compiled.json`. `--compiler` accepts several compilers and uses for each unit the one with its reviewed identity; when `photo-lut` is selected together with other groups, supply both, for example `--compiler clang /path/to/clang-19`. Any other compiler must reproduce the pinned bytes, symbols and entry addresses. Missing or damaged prebuilt units stop the build.
 
 ```sh
 # Build only the video recording group.
@@ -201,8 +211,11 @@ python patch.py Z_8_0311.bin --features video-recording --version 04.08 --tag p0
 
 # Build all four groups; the version identifies the output.
 python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture --version 04.08 --tag p0 --output build/all
-# SHA-256 of build/all/Z_8_0408.bin with v0.5.1, all four groups, version 04.08 and tag p0
+# SHA-256 of build/all/Z_8_0408.bin with v0.5.1, all four groups, version 04.08 and tag p0 (the current source gives the same)
 # 73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5
+
+# Add Photo LUT (unreleased; build from the current source).
+python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture photo-lut --version 04.08 --tag p0 --output build/all-lut
 
 # Choose groups interactively; prebuilt mode runs without a compiler.
 python patch.py Z_8_0311.bin --interactive --version 04.08 --tag p0 --output build/chosen
@@ -222,12 +235,13 @@ The version format is `NN.NN`; the internal tag is one lowercase letter followed
 
 ### Feature guides and verification
 
-- [Four feature groups and migration](docs/feature-groups.md)
+- [Feature groups and migration](docs/feature-groups.md)
 - [N-RAW 3:2 and N-RAW tiers](docs/opengate-nraw.md#english) and [desqueeze](docs/anamorphic.md)
 - [ProRes](docs/prores.md) and [H.265](docs/h265.md)
 - [Log settings and grading workflow](docs/log-colour.md#english), colour report in [Chinese](docs/log-colour-report.md) or [English](docs/log-colour-report.en.md), and [F LUT for post](luts/README.md)
 - [SDR HEIF](docs/sdr-heif.md#english), [still crop ratios](docs/photo-crop.md#english) and [pixel-shift merge](docs/pixelshift.md#english)
 - [RAW pre-capture](docs/raw-precapture.md#english)
+- [Photo LUT: libraries, Log looks and card loading](docs/photo-lut.md#english) (unreleased, not verified on a camera)
 - [Current validation](docs/validation.md), [known limits](docs/known-issues.md) and [changelog](CHANGELOG.md)
 
 [Release contents and verification](docs/releases.md) lists the maintainer checks. Run the combination regression with `python tests/validate_combinations.py --stock /path/to/Z_8_0311.bin --report build/combinations.json` using the reviewed source compiler.

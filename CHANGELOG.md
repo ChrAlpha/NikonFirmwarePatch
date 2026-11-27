@@ -1,5 +1,37 @@
 # 更新日志 / Changelog
 
+## 未发布 / Unreleased
+
+尚未发布，也没有工具包；照片 LUT **未经实机验证**。以下变化相对于 v0.5.1；不含 `photo-lut` 的 15 种组合与 v0.5.1 逐字节相同。
+
+### 新增
+
+- **照片 LUT（`photo-lut`，第五组）。** 照片拍摄菜单新增“照片 LUT”。风格库 `Z8LUTLIB.BIN`（`Z8LUT004` 格式）最多 8 个风格，由 `photo_lut.py` 在电脑上管理，从任一存储卡载入；A–D 拍摄菜单库按完整变换标识保存选择，正常关机后自动恢复。`nikon-sdr` 风格在 CPU 上以 3D LUT 作用于 JPEG 和实时取景。Log 风格（N-Log、S-Log3、Log3G10、F-Log2、LogC3、LogC4、V-Log 基准）在电脑上拟合为相机原生参数表和残差网格，用于照片显影和照片模式实时取景，并附拟合报告。应用风格的 JPEG 在 XMP 中记录风格来源。NEF 原始数据不变；Log 风格的 NEF 内嵌预览和 SDR HEIF 带有拟合参数表。五组共 31 种非空组合。见[照片 LUT](docs/photo-lut.md)。
+- **与 v0.5.1 各组共存。** 照片 LUT 最后合成：选择 `log-colour` 时，录像色彩链的五个位置先经照片 LUT 的两条参数表通道，其余构建原样交给 `lg_*_hook`；选择 `still-photo-tools` 时，照片菜单同时显示像素位移合成，刷新先由像素位移处理；每个菜单库的 JPEG/HEIF 选择与照片 LUT 的选择分别保存。照片裁切的各尺寸都在照片 LUT 的预留容量之内。HLG 色调模式下照片 LUT 不起作用。
+- **Log 风格编译依赖。** `requirements-photo-lut-log.txt` 固定 numpy、scipy 和 colour-science，只在编译 Log 风格时需要；构建、核验固件及 `nikon-sdr` 风格操作不需要。
+
+### 修改
+
+- **配方。** `resources/combinations.json` 保持 v0.5.1 原样；含 `photo-lut` 的 16 种组合记录在 `resources/combinations-photo-lut.json`，其补丁行接在前者目录之后并绑定前者的 SHA-256。`tools/review_recipes.py --output` 改为输出目录，同时生成两份文件。
+- **字符串表。** 选择 `photo-lut` 时，字符串表在共享编号之后（3251–3262）增加照片 LUT 自行改写的私有编号；未选时不变。
+- **工具。** `patch.py --interactive` 新增第 5 项，第 6 项为全选；`verify.py` 能识别 `photo-lut`，改以文件标签钩子识别 `log-colour`；组合契约检查照片菜单隐藏项与刷新、照片 LUT 菜单行、色彩链与显影调用归属和私有字符串。`--compiler`（`patch.py`、组合与发布包回归、`tools/build_release.py`）可给多个编译器，每个单元按审阅记录的编译器身份选用；`tools/build_release.py --inherit` 从已发布工具包继承未变单元；`tools/compile_units.py --units` 只重编部分单元。C 单元链接器解析 `original_<地址>` 续接符号，并可拒绝 SIMD／浮点指令。
+
+### English
+
+Unreleased, with no toolkit; Photo LUT **has not been verified on a camera**. Changes are relative to v0.5.1; the 15 combinations without `photo-lut` are byte-identical to v0.5.1.
+
+**Added**
+
+- Photo LUT (`photo-lut`) is the fifth build group, adding Photo LUT to the photo shooting menu. A `Z8LUTLIB.BIN` library (format `Z8LUT004`) holds up to eight looks, is managed on the computer with `photo_lut.py` and loads from either card. Shooting banks A–D save full transform identities and restore after a normal power cycle. `nikon-sdr` looks apply a CPU 3D LUT to JPEGs and live view. Log looks (N-Log, S-Log3, Log3G10, F-Log2, LogC3, LogC4 and V-Log bases) are fitted on the computer into native camera tables plus a residual grid, used by the still develop and photo-mode live view, with a fit report. JPEGs with a look record its provenance in XMP. NEF raw data is unchanged; NEF embedded previews and SDR HEIF of Log looks carry the fitted tables. The five groups give 31 nonempty combinations. See [Photo LUT](docs/photo-lut.md#english).
+- Photo LUT composes last and coexists with the v0.5.1 groups: with `log-colour`, the five recording colour-chain sites pass through Photo LUT's two provider lanes and every other build continues to `lg_*_hook` unchanged; with `still-photo-tools`, the photo menu shows Pixel shift merge too and pixel shift's refresh runs first; each bank's JPEG/HEIF choice and Photo LUT choice are saved separately. Every still crop size fits Photo LUT's reserved capacity. Photo LUT has no effect in the HLG tone mode.
+- `requirements-photo-lut-log.txt` pins numpy, scipy and colour-science, needed only to compile Log looks. Building and verifying firmware and editing `nikon-sdr` looks need none of them.
+
+**Changed**
+
+- `resources/combinations.json` stays as in v0.5.1; the 16 combinations with `photo-lut` are recorded in `resources/combinations-photo-lut.json`, whose patch rows continue the former's catalogue and which binds its SHA-256. `tools/review_recipes.py --output` now names a directory and writes both files.
+- With `photo-lut`, the string tables gain private IDs (3251–3262) after the shared ones, which Photo LUT rewrites itself; without it they are unchanged.
+- `patch.py --interactive` offers choice 5 and 6 for all; `verify.py` detects `photo-lut` and now detects `log-colour` by its file-tag hook; the composition contract checks the photo menu's hidden items and refresh, the Photo LUT row, colour-chain and develop-call ownership and the private strings. `--compiler` (in `patch.py`, the combination and distribution regressions and `tools/build_release.py`) accepts several compilers and uses for each unit the one with its reviewed identity; `tools/build_release.py --inherit` takes unchanged units from a released toolkit; `tools/compile_units.py --units` rebuilds a subset. The C unit linker resolves `original_<address>` continuations and can reject SIMD/floating-point code.
+
 ## [v0.5.1](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.1) — N-RAW 3:2 修复 / N-RAW 3:2 fixes
 
 2026-11-23 发布。以下变化相对于 v0.5.0，只涉及视频录制组；不含视频录制的 7 种组合与 v0.5.0 逐字节相同。

@@ -25,7 +25,7 @@ toolkit ZIP 只收构建和核验固件需要的文件：`patch.py`、`verify.py
 
 输入为完整原厂 C 3.11，99,051,117 字节，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`。
 
-`resources/compiled.json` 绑定代码长度、哈希、符号、编译参数及源文件哈希；`resources/combinations.json` 记录 15 种组合的修改范围。manifest 保存来源提交、功能选择、输出身份与文件哈希。
+`resources/compiled.json` 绑定代码长度、哈希、符号、编译参数及源文件哈希；`resources/combinations.json` 记录 15 种组合的修改范围，当前源码的 `resources/combinations-photo-lut.json` 记录含 `photo-lut` 的 16 种（见下文）。manifest 保存来源提交、功能选择、输出身份与文件哈希。
 
 `verify.py` 独立解封装，检查原始输入、声明窗口、未修改字节、其他模块、身份和校验值。传入 `--features --version --tag` 可同时核对期望的组合与身份。不同组合或不同内容使用不同固件身份。Z8 支持降级与同版本重刷。
 
@@ -46,9 +46,32 @@ python tests/validate_combinations.py --stock /path/to/Z_8_0311.bin --report /pa
 python tests/validate_prebuilt_cli.py --stock /path/to/Z_8_0311.bin --report /path/to/prebuilt-cli-report.json
 ```
 
-最后两项要用预编译单元，所以在解开的 toolkit 目录里运行；Git 检出不带机器码。`validate_combinations.py` 并行检查 15 种组合，`--jobs` 默认最多 6 个，每个进程约占 1.5 GB 内存，报告顺序与逐个检查时相同。
+最后两项要用预编译单元，所以在解开的 toolkit 目录里运行；Git 检出不带机器码。`validate_combinations.py` 并行检查全部组合（当前源码为 31 种），`--jobs` 默认最多 6 个，每个进程约占 1.5 GB 内存，报告顺序与逐个检查时相同。
 
 `build_release.py` 同时生成工具包和 F LUT 两个 ZIP 及 `SHA256SUMS.txt`。Mac app 按 [macos/README.md](../macos/README.md) 从这个工具包 ZIP 构建，签名公证后把它输出的 DMG 校验行并入同一份 `SHA256SUMS.txt`。发布工具只纳入明确列出的已提交文件。独立检查器核对成员、源码字节、代码及来源，额外固件、缺失文件和错误身份会被拒绝。附件保持不可变，修订发布新版本。
+
+## 当前源码（未发布）
+
+照片 LUT（`photo-lut`）尚未发布，也没有对应的工具包。当前源码共二十一个单元：v0.5.1 的二十个保持不变，新增 `photo-lut.bin`。`resources/compiled.json` 记录各单元审阅时的编译器：`photo-lut` 为 clang 19（Debian 19.1.7），其余二十个沿用 v0.5.1 的 Apple clang 21.0.0。clang 19 也能复现其中的汇编单元，但不能复现 `precapture`、`pixelshift`、`pixelshift-af` 三个 C 单元。
+
+`resources/combinations.json` 与 v0.5.1 逐字节相同；含 `photo-lut` 的 16 种组合记录在 `resources/combinations-photo-lut.json`，它的补丁行接在前者目录之后，并写明前者的 SHA-256，两份文件须一起使用。`tools/review_recipes.py --output 目录` 同时生成这两份文件。
+
+预编译模式下按以下方式组装单元；构建时仍按 `resources/compiled.json` 核对每个单元的字节：
+
+```sh
+python tools/compile_units.py --output build/units --compiler clang-19 --units photo-lut
+cp build/units/photo-lut.bin resources/
+# 其余二十个单元与 v0.5.1 工具包中的字节相同。
+cp /path/to/NikonFirmwarePatch-v0.5.1/resources/*.bin resources/
+```
+
+源码模式（`--code-source source`）的 `--compiler` 可给多个编译器，每个单元使用身份与 `resources/compiled.json` 记录一致的那个，例如同时提供 Apple clang 21 与 clang 19。`tools/build_release.py` 同样按身份选用编译器；加 `--inherit` 指向此前发布的工具包 ZIP（同目录须有其 `SHA256SUMS.txt`）时，审阅记录与该包 manifest 完全相同的单元直接取自该包，新 manifest 的 `inherited_units` 记录来源发布、提交和包哈希。当前源码在 Debian clang 19.1.7 下即可打包：二十个未变单元继承自 v0.5.1，`photo-lut` 重新编译。
+
+```sh
+python tools/build_release.py --tag VERSION --compiler clang-19 --inherit /path/to/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip --output /path/to/new-assets
+```
+
+`tests/validate_combinations.py` 和 `tests/validate_distribution.py` 的 `--compiler` 同样可给多个，只对提供了审阅编译器的单元核对源码与预编译字节，并在报告中列出其余单元。
 
 ## Windows 状态
 
@@ -63,3 +86,26 @@ The four groups ship in v0.5.1. A release has four assets: the command-line tool
 The toolkit ZIP carries what builds and verifies firmware: `patch.py`, `verify.py`, feature source, recipes and icons, tests and checkers, the license, changelog and text guides, plus twenty matching compiled patch units. Other tracked files stay in the repository and in GitHub’s source archive of the tag: screenshots, the colour report with its figures, data and plotting scripts, the optional F LUT (offered as its own download), earlier validation pages, repository configuration, publisher-only tools, and the macOS app source (the app ships as its own disk image). `tools/check_release.py` assigns every tracked file to one of the two lists, and the release tool refuses unassigned files. Original/full modified firmware, camera media, runtimes and compilers are not distributed.
 
 Source checkouts use explicit source compilation or the toolkit of the same release. Independent verification checks the exact input, declared edits, untouched bytes, other modules and identities. Release assets are built from a clean reviewed commit and retain that identity. Windows firmware jobs verify the published toolkit digest and source commit, then build from its extracted files on Python 3.12 and 3.13.
+
+### Current source (unreleased)
+
+Photo LUT (`photo-lut`) is unreleased, and no toolkit contains it. The current source has twenty-one units: the twenty of v0.5.1, unchanged, plus `photo-lut.bin`. `resources/compiled.json` records each unit's reviewed compiler: clang 19 (Debian 19.1.7) for `photo-lut` and Apple clang 21.0.0, as in v0.5.1, for the other twenty. clang 19 also reproduces the assembly units among them, but not the three C units `precapture`, `pixelshift` and `pixelshift-af`.
+
+`resources/combinations.json` is byte-identical to v0.5.1. The 16 combinations with `photo-lut` are recorded in `resources/combinations-photo-lut.json`, whose patch rows continue the former's catalogue and which names the former's SHA-256, so the two files go together. `tools/review_recipes.py --output DIR` writes both.
+
+For prebuilt mode, assemble the units as follows; building still checks every unit against `resources/compiled.json`:
+
+```sh
+python tools/compile_units.py --output build/units --compiler clang-19 --units photo-lut
+cp build/units/photo-lut.bin resources/
+# The other twenty units are byte-identical to the v0.5.1 toolkit.
+cp /path/to/NikonFirmwarePatch-v0.5.1/resources/*.bin resources/
+```
+
+In source mode (`--code-source source`), `--compiler` accepts several compilers and each unit uses the one whose identity `resources/compiled.json` records, for example Apple clang 21 together with clang 19. `tools/build_release.py` selects compilers the same way; with `--inherit` naming an earlier release toolkit ZIP (its `SHA256SUMS.txt` beside it), units whose reviewed record is identical in that toolkit's manifest are taken from it, and the new manifest's `inherited_units` records the source release, commit and archive digest. The current source packages with Debian clang 19.1.7: the twenty unchanged units are inherited from v0.5.1 and `photo-lut` is recompiled.
+
+```sh
+python tools/build_release.py --tag VERSION --compiler clang-19 --inherit /path/to/v0.5.1/NikonFirmwarePatch-v0.5.1-toolkit.zip --output /path/to/new-assets
+```
+
+`tests/validate_combinations.py` and `tests/validate_distribution.py` also accept several compilers in `--compiler`, compare source and prebuilt bytes for the units whose reviewed compiler was supplied, and list the others in their reports.
