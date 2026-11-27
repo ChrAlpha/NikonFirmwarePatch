@@ -11,7 +11,7 @@ enum SelfTest {
             "toolkit_tag": status.tag, "toolkit_commit": status.commit,
             "toolkit_files_checked": status.checkedFiles, "problems": status.problems,
             "catalog_features": parsed?.features.map(\.id.rawValue) ?? [],
-            "reviewed_compiler": status.reviewedCompiler ?? NSNull(),
+            "reviewed_compilers": status.reviewedCompilers,
         ]
         var ok = status.ok && parsed != nil
         if let layout, status.ok {

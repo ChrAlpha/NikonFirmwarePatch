@@ -247,7 +247,7 @@ final class BuilderModel {
 
     func checkCompiler() {
         checkingCompiler = true
-        let compiler = compiler, reviewed = toolkit.reviewedCompiler
+        let compiler = compiler, reviewed = toolkit.reviewedCompilers
         Task {
             let result = await CompilerCheck.run(compiler, reviewed: reviewed)
             self.compilerCheck = result

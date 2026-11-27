@@ -25,10 +25,10 @@
 
 ## 从源码构建
 
-需要 Xcode 26（Swift 6.3）和本仓库的干净提交。先用发布工具生成工具包，再组装应用：
+需要 Xcode 26（Swift 6.3）和本仓库的干净提交。先用发布工具生成工具包，再组装应用。照片 LUT 单元以 clang 19 审阅，其余单元以 Apple clang 21 审阅：同时提供两个编译器（`--compiler clang /path/to/clang-19`），或只给 clang 19 并用 `--inherit` 从 v0.5.1 工具包继承未变的单元（见[发布包内容和验证流程](../docs/releases.md#当前源码未发布)）。生成的工具包 ZIP 就是下一步的输入：
 
 ```sh
-python3 -B tools/build_release.py --tag vX.Y.Z --output /tmp/z8-toolkit
+python3 -B tools/build_release.py --tag vX.Y.Z --compiler clang-19 --inherit /path/to/NikonFirmwarePatch-v0.5.1-toolkit.zip --output /tmp/z8-toolkit
 python3 -B macos/scripts/build_app.py --toolkit-zip /tmp/z8-toolkit/NikonFirmwarePatch-vX.Y.Z-toolkit.zip --output /tmp/z8-app
 ```
 
@@ -53,7 +53,7 @@ python3 -B macos/scripts/sync_strings.py --check
 swift test --package-path macos
 ```
 
-第一项检查两个文字目录：三种语言齐全、占位符与原文一致、简繁没有混用。第二项确认 String Catalog 与代码一致。单元测试不需要固件。设置以下变量后会运行真实构建：15 种组合通过应用的流水线和命令行各构建一次（最多 6 种同时进行，不超过核心数的一半），比对 `.bin`、`SHA256SUMS.txt` 与 `manifest.json`；另有修改过的输入、已打补丁的输入、已存在的输出文件夹、取消、核验失败和源码模式的检查。
+第一项检查两个文字目录：三种语言齐全、占位符与原文一致、简繁没有混用。第二项确认 String Catalog 与代码一致。单元测试不需要固件。设置以下变量后会运行真实构建：全部组合（五组时为 31 种）通过应用的流水线和命令行各构建一次（最多 6 种同时进行，不超过核心数的一半），比对 `.bin`、`SHA256SUMS.txt` 与 `manifest.json`；另有修改过的输入、已打补丁的输入、已存在的输出文件夹、取消、核验失败和源码模式的检查；源码模式用一个编译器，因此只比较照片 LUT 之外的四组（照片 LUT 单元以 clang 19 审阅）。
 
 ```sh
 Z8_APP=/tmp/z8-app/"Z8 Patch Builder.app" Z8_STOCK=/path/to/Z_8_0311.bin \
@@ -74,4 +74,4 @@ swift test --package-path macos
 
 This folder is a macOS front end for `patch.py` and `verify.py`. It does not reimplement the builder: the app bundles the release toolkit's runtime files byte for byte, a trimmed CPython 3.12 and capstone 5.0.7, and runs the command-line tools in order — `patch.py --check`, the build, `verify.py` in a separate process, then a read-back of the `.bin` against `manifest.json` and `SHA256SUMS.txt`. Outputs always go to a new folder. Cancelling removes the incomplete output; a failed verification renames the firmware to `.bin.unverified`. The app never writes to memory cards or updates a camera. At launch it checks every bundled toolkit file against `release-manifest.json` and disables building on any mismatch. Requires macOS 14 or later on Apple silicon. The interface is in Simplified Chinese, Traditional Chinese (Taiwan usage) and English: interface strings are written in English in the code and translated in the String Catalog `Resources/Localizable.xcstrings` (refresh it with `macos/scripts/sync_strings.py`); feature text in `resources/gui-catalog.json` carries `en`, `zh-Hans` and `zh-Hant`.
 
-Build with `tools/build_release.py` and then `macos/scripts/build_app.py` as shown above; pinned runtime downloads are listed in `runtime.json`, including dmgbuild (with ds-store and mac-alias), which writes the disk image's drag-to-Applications window layout at build time and needs Python 3.10 or later; the window background is drawn by `scripts/make_dmg_background.swift`. Ad-hoc signing is for local tests only; releases use a Developer ID identity and `--notary-profile`, which notarizes and staples the app, then builds, notarizes and staples the disk image, checking each with Gatekeeper. Tests: `tests/validate_gui_catalog.py`, `macos/scripts/sync_strings.py --check` and `swift test --package-path macos`; set `Z8_APP`, `Z8_STOCK`, `Z8_CLI_PYTHON` and `Z8_CLI_TOOLKIT` to run all 15 selections through the app pipeline and the command line (up to six at a time, at most half the cores), plus negative controls.
+Build with `tools/build_release.py` and then `macos/scripts/build_app.py` as shown above. The Photo LUT unit was reviewed with clang 19 and the others with Apple clang 21: supply both compilers (`--compiler clang /path/to/clang-19`), or clang 19 alone with `--inherit` naming the v0.5.1 toolkit for the unchanged units (see [release contents and verification](../docs/releases.md#current-source-unreleased)); the resulting toolkit ZIP is the input of `build_app.py`; pinned runtime downloads are listed in `runtime.json`, including dmgbuild (with ds-store and mac-alias), which writes the disk image's drag-to-Applications window layout at build time and needs Python 3.10 or later; the window background is drawn by `scripts/make_dmg_background.swift`. Ad-hoc signing is for local tests only; releases use a Developer ID identity and `--notary-profile`, which notarizes and staples the app, then builds, notarizes and staples the disk image, checking each with Gatekeeper. Tests: `tests/validate_gui_catalog.py`, `macos/scripts/sync_strings.py --check` and `swift test --package-path macos`; set `Z8_APP`, `Z8_STOCK`, `Z8_CLI_PYTHON` and `Z8_CLI_TOOLKIT` to run every selection (31 with five groups) through the app pipeline and the command line (up to six at a time, at most half the cores), plus negative controls; the source-mode check uses one compiler and so compares the four groups other than Photo LUT, whose unit was reviewed with clang 19.

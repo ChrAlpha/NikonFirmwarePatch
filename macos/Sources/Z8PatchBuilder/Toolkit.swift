@@ -49,7 +49,9 @@ struct ToolkitStatus: Sendable {
     var commit = "—"
     var checkedFiles = 0
     var problems: [String] = []
-    var reviewedCompiler: String?
+    /// Distinct compilers the units were reviewed with (photo-lut: clang 19; the other groups: Apple clang).
+    /// The app's source mode passes one compiler, which rebuilds every selection only if this has one entry.
+    var reviewedCompilers: [String] = []
     var input = InputFacts(bytes: 99_051_117, sha256: "")
     var ok: Bool { problems.isEmpty }
 }
@@ -113,7 +115,7 @@ enum Toolkit {
            let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
            let units = json["units"] as? [String: [String: Any]] {
             let compilers = Set(units.values.compactMap { $0["compiler"] as? String })
-            status.reviewedCompiler = compilers.count == 1 ? compilers.first : nil
+            status.reviewedCompilers = compilers.sorted()
         }
         var parsed: ParsedCatalog?
         do {
