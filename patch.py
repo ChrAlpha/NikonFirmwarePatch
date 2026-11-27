@@ -23,7 +23,8 @@ def main():
     group.add_argument('--interactive', action='store_true', help='Choose one or more of the four features')
     ap.add_argument('--code-source', choices=['prebuilt', 'source'], default='prebuilt',
                     help='Native patch code: reviewed prebuilt Release bytes (default), or explicitly compile from source')
-    ap.add_argument('--compiler', help='Clang executable; requires --code-source source; default clang')
+    ap.add_argument('--compiler', nargs='+', help='Clang executables; requires --code-source source; each unit is compiled by the one '
+                    'with the identity it was reviewed with (resources/compiled.json); default clang')
     ap.add_argument('--output', type=Path, help='New output directory; must not already exist')
     a = ap.parse_args()
     if a.compiler and a.code_source != 'source':
@@ -53,7 +54,7 @@ def main():
                               identity=identity, features=selected,
                               profiles={f:p['id'] for f,p in profiles.items()}, modules=package.modules), indent=2))
         return
-    eg, report = build(package.eg, a.version, a.tag, selected, a.compiler or 'clang', a.code_source)
+    eg, report = build(package.eg, a.version, a.tag, selected, a.compiler or ['clang'], a.code_source)
     module_name = 'eg2070_' + a.version.replace('.', '') + a.tag + '.bi'
     packet, checked = package.replace_eg(eg, module_name)
     name = 'Z_8_' + a.version.replace('.', '') + '.bin'

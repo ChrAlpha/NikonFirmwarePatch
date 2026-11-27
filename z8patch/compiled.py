@@ -2,13 +2,16 @@
 
 No compiler fallback, downloads, firmware reads or writes to the repository.
 """
+import functools
 import json
+import os
+import shutil
 from pathlib import Path
 import struct
 import subprocess
 import tempfile
 from z8prores.package import require, sha
-from .linker import link
+from .linker import general_registers_only, link
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAGS = ['--target=aarch64-none-elf','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector',
@@ -49,11 +52,29 @@ for _name, _folder, _base, _limit in (
 def source_files(name):
     if 'folder' in SPECS[name]:
         folder=ROOT/SPECS[name]['folder']
+        suffixes=SPECS[name].get('suffixes',('.py','.S','.json','.png'))
         return {p.relative_to(ROOT).as_posix():sha(p.read_bytes()) for p in sorted(folder.rglob('*'))
-                if p.is_file() and p.suffix in ('.py','.S','.json','.png')}
+                if p.is_file() and p.suffix in suffixes}
     folder = ROOT/('z8precapture' if name=='precapture' else 'z8opengate/src' if name=='opengate' else 'z8pixelshift/src')
     return {p.relative_to(ROOT).as_posix():sha(p.read_bytes()) for p in sorted(folder.iterdir()) if p.suffix in ('.c','.h','.inc','.S')}
 
+
+
+@functools.lru_cache(maxsize=None)
+def compiler_identity(compiler):
+    """First line of `<compiler> --version`, the identity a reviewed unit records."""
+    return subprocess.check_output([compiler,'--version'],text=True).splitlines()[0]
+
+
+def reviewed_compiler(reviewed, compilers):
+    """Of one or more clang executables, the one with the reviewed identity, so units reviewed with
+    different compilers build together. A single compiler, or none matching, is used as given (the
+    first) and its bytes must then match the review."""
+    compilers=[compilers] if isinstance(compilers,str) else list(compilers)
+    require(compilers,'Select a compiler')
+    if len(compilers)==1:
+        return compilers[0]
+    return next((c for c in compilers if compiler_identity(c)==reviewed),compilers[0])
 
 
 def compile_unit(name, compiler='clang'):
@@ -64,8 +85,12 @@ def compile_unit(name, compiler='clang'):
         spec['flags']=[*spec['flags'],*[f'-D{k}={v:#x}' for k,v in sorted(asm_defines().items())]]
     with tempfile.TemporaryDirectory(prefix='nikon-patch-compile-') as folder:
         obj = Path(folder)/'patch.o'
-        cmd = [compiler,*spec['flags'],'-c',str(ROOT/spec['source']),'-o',str(obj)]
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        # Include paths in the flags are relative to the repository root, where the compiler runs; the
+        # compiler, a path or a name looked up in PATH, is resolved from the caller's directory first.
+        found = compiler if os.path.dirname(compiler) else shutil.which(compiler)
+        executable = os.path.abspath(found) if found else compiler
+        cmd = [executable,*spec['flags'],'-c',str(ROOT/spec['source']),'-o',str(obj)]
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
         require(result.returncode==0, 'Compiler failed: '+result.stderr[-5000:])
         if 'asm_base' in spec:
             from .asm import link_elf
@@ -85,16 +110,19 @@ def compile_unit(name, compiler='clang'):
             symbols = {k:dict(va=hex(v),bytes=0) for k,v in entries.items()}
         else:
             code, sections, symbols, relocations = link(obj.read_bytes(), spec['cave'], spec['limit'], spec['entry'])
+            if spec.get('general_registers'):
+                general_registers_only(code, sections, spec['cave'])
     return code, dict(bytes=len(code),sha256=sha(code),symbols=symbols,source_sha256=source_files(name),
-                      compiler=subprocess.check_output([compiler,'--version'],text=True).splitlines()[0],
+                      compiler=compiler_identity(compiler),
                       flags=spec['flags'],resource='resources/'+name+'.bin')
 
 
 def load(name, code_source='prebuilt', compiler='clang'):
+    """compiler: one clang executable or several (reviewed_compiler picks one per unit)."""
     profile = json.loads((ROOT/'resources/compiled.json').read_text())['units'][name]
     require(source_files(name)==profile['source_sha256'], 'Compiled patch source does not match the reviewed recipe: '+name)
     if code_source=='source':
-        code, observed = compile_unit(name, compiler)
+        code, observed = compile_unit(name, reviewed_compiler(profile.get('compiler'), compiler))
         require(observed['symbols']==profile['symbols'], 'Compiled symbols differ: '+name)
     else:
         require(code_source=='prebuilt', 'Select prebuilt or source code')
