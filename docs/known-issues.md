@@ -2,7 +2,7 @@
 
 # 已知问题与功能限制 / Known issues and feature limits
 
-适用于基于官方 Nikon Z8 C 3.11 的当前四组版本 v0.5.1；历史公开版本限制保留具体版本号。以下列出当前实现中已确认的问题和明确的功能限制；操作方法见各功能指南，验证记录见[当前版本验证](validation.md)。
+适用于基于官方 Nikon Z8 C 3.11 的当前四组版本 v0.5.1；“照片 LUT”一节适用于叠加在其上、尚未发布的第五组 `photo-lut`。历史公开版本限制保留具体版本号。以下列出当前实现中已确认的问题和明确的功能限制；操作方法见各功能指南，验证记录见[当前版本验证](validation.md)。
 
 ## Windows 工具包修订
 
@@ -72,13 +72,28 @@
 
 模式选择与各档码率预算见 [N-RAW 3:2 指南](opengate-nraw.md)。
 
+## 照片 LUT（未发布）
+
+照片 LUT（`photo-lut`）只在当前源码中提供，尚未发布，也**没有任何实机验证**。宿主测试、在 Unicorn 中执行的固件代码和 QEMU 模拟器证明照片显影使用了风格的参数表、JPEG 精确应用了残差；模拟器的图像管线不应用颜色参数表，因此不能证明颜色。详见[照片 LUT](photo-lut.md#简体中文)。
+
+- **Log 风格的颜色仍待实机确认：** 照片 ISO 下 18% 灰的曝光位置；照片路径和实时取景最终的 Y'CbCr 编码（残差按 JPEG 的 8 位全范围 BT.601 编码制作，与 `nikon-sdr` 预览路径的前提相同）；取景参数从构建到画面的延迟；各机身校准是否与视频相同地合成；平滑渐变中的色带；分通道曲线。
+- **实机菜单显示、存储卡读取、色彩、速度以及 Lightroom／NX Studio 的显示均未验证。**
+- **HEIF 只带 Log 风格的参数表部分。** `nikon-sdr` 风格只作用于 JPEG；SDR HEIF 带有 Log 风格的拟合参数表，但没有残差，也不写照片 LUT 元数据。HLG 色调模式下照片 LUT 不起作用。需要完整风格时请选择 JPEG。
+- **JPEG 残差按最近一次照片显影判断。** JPEG 是否应用 Log 风格的残差并写入 XMP，取决于最近一次照片显影是否使用了该风格的参数表，而不是该帧自己的那次显影。两者只在连拍期间重新发布风格库时才可能不一致。
+- **实时取景的残差只用于固件取景模式 6。** Log 风格的参数表用于照片取景模式 6、9、11；残差只加在经 CPU 预览路径显示的模式 6 画面上。模式 9、11 只有参数表，精度对应拟合报告的“仅 ISP”。
+- **NEF 内嵌预览不含残差。** Log 风格的 NEF 内嵌预览与 JPEG 来自同一次显影，带有拟合参数表但没有残差。NEF 原始数据保持原样，也不写照片 LUT 元数据。
+- **RAW＋HEIF、RAW 预拍和高速画面捕捉的输出未在模拟器中拍摄验证。** 选择照片 LUT 后，NEF 始终使用独立的压缩预览（即使风格为“关闭”）；RAW＋HEIF 下这改变了输出缓冲的布局。
+- **没有发布工具包。** 从当前源码构建时，按[发布包内容和验证流程](releases.md#当前源码未发布)准备补丁单元。
+
+风格库、Log 风格和存储卡载入规则见[照片 LUT 指南](photo-lut.md)。
+
 ## English
 
 ### Windows toolkit revision
 
 The original v0.3.0 can reject pre-capture, pixel-shift or open-gate builds on Windows with `Compiled patch source does not match the reviewed recipe`, even when `--check` passes. v0.3.0-r1 fixes path-separator comparison. Extract the complete revised toolkit into a fresh directory and build from official C 3.11 into a new output directory. Keep the recipes and hash checks intact. `--check` validates input compatibility; it is not a complete build check. See [issue #12](https://github.com/XinmiaoZhao/NikonFirmwarePatch/issues/12).
 
-Applies to the current four-group release, v0.5.1, built from official Nikon Z8 C 3.11. Historical limitations name their affected releases.
+Applies to the current four-group release, v0.5.1, built from official Nikon Z8 C 3.11; the Photo LUT section applies to the unreleased fifth group `photo-lut` layered on it. Historical limitations name their affected releases.
 
 ### RAW capture and pre-capture
 
@@ -135,3 +150,18 @@ See the [still crop guide](photo-crop.md).
 - In N-RAW 3:2, auto-area AF and subject-tracking AF may not use the top and bottom rows of focus points: auto-area AF may light its in-focus boxes only as far as the second row from the top and bottom, and a subject-tracking AF frame placed on the outermost row may move one row inward when OK is pressed.
 - Compatibility metadata maps Fine to High and Basic to Normal for two-tier readers. Those labels cannot distinguish all four actual encoding grades.
 - Basic uses a 1.0-bit/pixel budget, with reduced fine texture observed in camera samples. 8.3K 3:2 High uses 2.5 bits/pixel versus 3.0 for ordinary 8.3K 30/25/24p High.
+
+### Photo LUT (unreleased)
+
+Photo LUT (`photo-lut`) exists only in the current source. It is unreleased and **has not been verified on any camera**. Host tests, firmware code executed in Unicorn and the QEMU emulator show that the still develop uses the look's tables and that the JPEG gets exactly the residual; the emulator's image pipeline does not apply colour tables, so they do not prove colour. See [Photo LUT](photo-lut.md#english).
+
+- Log-look colour still needs camera checks: exposure placement of 18 % grey at still ISOs, the final Y'CbCr encoding of the still path and of live view (the residual is built for the JPEG's 8-bit full-range BT.601 encoding, the same premise as the `nikon-sdr` preview path), the delay from a live build to its frames, whether each body's calibration composes as for video, banding in smooth gradients, and per-channel curves.
+- Physical menu drawing, card reads, colour, speed and Lightroom/NX Studio display are not verified.
+- HEIF carries only the table part of a Log look. `nikon-sdr` looks apply to JPEG only; SDR HEIF carries a Log look's fitted tables without the residual and without Photo LUT metadata. In the HLG tone mode Photo LUT has no effect. Choose JPEG for the full look.
+- The JPEG residual, and the XMP record with it, depends on whether the most recent still develop used the look's tables, not on the frame's own develop. The two can differ only when a library is republished during a burst.
+- Log-look tables serve photo live-view modes 6, 9 and 11, but the residual reaches only mode 6 frames shown through the CPU preview path. Modes 9 and 11 get the tables only, with the "ISP only" accuracy of the fit report.
+- NEF embedded previews of Log looks come from the same develop as the JPEG and carry the fitted tables without the residual. NEF raw data stays original and gets no Photo LUT metadata.
+- RAW+HEIF, RAW pre-capture and high-speed frame capture outputs have not been captured in the emulator. With Photo LUT installed the NEF always uses its own compressed preview (even with Off), which changes the output buffer layout under RAW+HEIF.
+- No toolkit is published. To build from the current source, prepare the patch units as described in [release contents and verification](releases.md#current-source-unreleased).
+
+See the [Photo LUT guide](photo-lut.md#english) for the library, Log looks and card load rules.
