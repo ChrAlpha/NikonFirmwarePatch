@@ -61,6 +61,8 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
     img = Image(eg)
     strings,menu=Strings(),VideoMenu(eg)
     detail,callbacks={},{}
+    # What the selected groups install at the sites photo-lut takes over: its fallbacks.
+    lut_colour,lut_refresh=dict.fromkeys(('rgb','nlg','m2','m1','cpxs')),None
 
     def unit(name):
         code,meta=load(name,code_source,compiler)
@@ -134,6 +136,7 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
         part,detail['log']=build_main(eg,code,entries,strings)
         menu.collect(part,0x2E38);merge('log',part)
         callbacks['log']=entries['lg_menu_refresh_hook']
+        lut_colour={hook:entries[f'lg_{hook}_hook'] for hook in lut_colour}
     if 'raw-precapture' in chosen:
         from z8precapture.patcher import edits
         code,meta=load('precapture',code_source,compiler)
@@ -151,6 +154,7 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
         af,_=load('pixelshift-af',code_source,compiler)
         part,detail['pixelshift']=build_main(eg,code,meta['symbols'],af,strings)
         merge('pixelshift',part)
+        lut_refresh=int(meta['symbols']['psm_photo_refresh']['va'],16)
         from z8heif.patcher import build_main as heif
         part, detail['sdr-heif'] = heif(eg,strings,unit)
         merge('sdr-heif',part)
@@ -167,7 +171,7 @@ def compose(eg, features, compiler='clang', code_source='prebuilt', *, check_rec
         # Last: photo LUT takes over sites the groups above may own and keeps them as its fallbacks.
         from z8photolut.patcher import build_main, REFINED
         code,entries=unit('photo-lut')
-        part,detail['photo-lut']=build_main(eg,bytes(img.new),code,entries,strings)
+        part,detail['photo-lut']=build_main(eg,bytes(img.new),code,entries,strings,lut_colour,lut_refresh)
         merge('photo-lut',part,REFINED)
     detail['strings']=strings.emit(img)
     if callbacks:

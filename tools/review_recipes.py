@@ -55,13 +55,14 @@ def main():
         (lut if photo_lut else profiles)[key]=dict(id='z8-c311-v050-'+''.join('1' if b else '0' for b in bits[:len(bits) if photo_lut else 4]),
                                                     features=names,patches=rows)
         print(key,len(rows),flush=True)
+    # Bytes, not text: the overlay names the base file's digest on every host.
     rows=catalogue(profiles)
-    base=format_catalog(dict(schema=2,scope='Pinned feature-byte recipes; independent validation and camera coverage are documented separately.',profiles=profiles,patches=rows))
-    (a.output/'combinations.json').open('x').write(base)
+    base=format_catalog(dict(schema=2,scope='Pinned feature-byte recipes; independent validation and camera coverage are documented separately.',profiles=profiles,patches=rows)).encode()
+    (a.output/'combinations.json').open('xb').write(base)
     overlay=catalogue(lut,rows)
-    (a.output/'combinations-photo-lut.json').open('x').write(format_catalog(dict(
+    (a.output/'combinations-photo-lut.json').open('xb').write(format_catalog(dict(
         schema=2,scope='Pinned feature-byte recipes of the selections with photo-lut; patch indices continue the catalogue of base.',
-        base=dict(file='resources/combinations.json',sha256=hashlib.sha256(base.encode()).hexdigest(),patches=len(rows)),
-        profiles=lut,patches=overlay)))
+        base=dict(file='resources/combinations.json',sha256=hashlib.sha256(base).hexdigest(),patches=len(rows)),
+        profiles=lut,patches=overlay)).encode())
 
 if __name__=='__main__':main()

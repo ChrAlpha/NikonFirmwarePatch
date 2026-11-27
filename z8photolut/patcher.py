@@ -328,7 +328,7 @@ def photo_menu(img, base, entries, previous):
     count = base[HIDE_COUNT-BASE:HIDE_COUNT-BASE+4]
     require(base[HIDE_LIST-BASE:HIDE_LIST-BASE+4] == movz(1, HIDE_STOCK), 'Photo menu hide list differs')
     hidden = list(HIDE_ITEMS) if count == HIDE_COUNT_STOCK else [HIDE_ITEMS[0]] if count == movz(2, 1, True) else None
-    require(hidden is not None, 'Photo menu hide count differs')
+    require(hidden is not None and (previous != STOCK_REFRESH) == (hidden == [HIDE_ITEMS[0]]), 'Photo menu hide count differs')
     still_hidden = [item for item in hidden if item != 0x2CAA]
     if still_hidden and still_hidden[0] != HIDE_ITEMS[0]:
         img.put(HIDE_LIST-BASE, movz(1, HIDE_STOCK+4*HIDE_ITEMS.index(still_hidden[0])),
@@ -340,15 +340,19 @@ def photo_menu(img, base, entries, previous):
     return dict(hidden=[hex(i) for i in still_hidden], refresh=hex(entries['z8_photo_lut_menu_refresh']), previous_refresh=hex(previous))
 
 
-def build_main(stock, base, code, entries, strings):
+def build_main(stock, base, code, entries, strings, colour, refresh):
     """Photo LUT edits on base, the C3.11 EG as composed so far by the other groups (stock is the exact
-    original); entries are the unit's linked symbol addresses."""
+    original); entries are the unit's linked symbol addresses. colour names, per colour-chain hook, the
+    hook another selected group installed at its site (log-colour's lg_*_hook) or None, and refresh the
+    photo-menu refresh another selected group installed (pixel shift's) or None; base must hold exactly
+    those owners, which become the fallbacks."""
     require(CODE+len(code) <= CODE_END, 'Photo LUT code exceeds its region')
     require(not any(base[CODE-BASE:REGION_END-BASE]), 'Photo LUT region is occupied')
     check_hooks(code, entries)
     layout = runtime_layout(code, entries)
-    colour_owners, previous = site_owners(base)
-    code, owners = fallbacks(code, entries, colour_owners, previous)
+    previous = refresh or STOCK_REFRESH
+    require(site_owners(base) == (colour, previous), 'Shared sites differ from the owners of the selected groups')
+    code, owners = fallbacks(code, entries, colour, previous)
     img = Image(base)
     img.put(CODE-BASE, code, 'photo LUT native code'+(' (fallbacks: '+', '.join(f'{k[13:]} -> {v}' for k, v in owners.items())+')'
                                                        if owners else ''), expect_zero=True)
