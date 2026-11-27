@@ -3154,6 +3154,659 @@
         "assembler-with-cpp"
       ],
       "resource": "resources/area-formula.bin"
+    },
+    "photo-lut": {
+      "bytes": 73796,
+      "sha256": "238cdc0222571db9dd2fa37e5104b0695e82d7e0293ba786f48767de1164951e",
+      "symbols": {
+        "$x": {
+          "va": "0x40b50ca0",
+          "bytes": 0
+        },
+        "$d": {
+          "va": "0x40b617b0",
+          "bytes": 0
+        },
+        "sha_add": {
+          "va": "0x40b50de8",
+          "bytes": 564
+        },
+        "sha_finish": {
+          "va": "0x40b5101c",
+          "bytes": 344
+        },
+        "sha_k": {
+          "va": "0x40b61428",
+          "bytes": 256
+        },
+        "basis_keys": {
+          "va": "0x40b60d40",
+          "bytes": 64
+        },
+        "z8_lut_isp_look_id.domain": {
+          "va": "0x40b60d80",
+          "bytes": 255
+        },
+        "sha_u32": {
+          "va": "0x40b512bc",
+          "bytes": 40
+        },
+        "z8_lut_fit_id.domain": {
+          "va": "0x40b60e7f",
+          "bytes": 17
+        },
+        "z8_lut_look_id.domain": {
+          "va": "0x40b60e90",
+          "bytes": 139
+        },
+        "utf8_minimum": {
+          "va": "0x40b61780",
+          "bytes": 16
+        },
+        "z8_lut_validate.domain": {
+          "va": "0x40b60f1b",
+          "bytes": 21
+        },
+        "skip_trivia": {
+          "va": "0x40b5d5f8",
+          "bytes": 428
+        },
+        "attribute_is": {
+          "va": "0x40b5d7a4",
+          "bytes": 716
+        },
+        "emit_record": {
+          "va": "0x40b53fe4",
+          "bytes": 2304
+        },
+        "emit_property": {
+          "va": "0x40b5da70",
+          "bytes": 1660
+        },
+        "emit_hex.hex": {
+          "va": "0x40b61b8f",
+          "bytes": 17
+        },
+        "emit_number": {
+          "va": "0x40b5e0ec",
+          "bytes": 1000
+        },
+        "choice": {
+          "va": "0x40b55078",
+          "bytes": 356
+        },
+        "preview_start_worker": {
+          "va": "0x40b551dc",
+          "bytes": 456
+        },
+        "preview_source": {
+          "va": "0x40b553a4",
+          "bytes": 300
+        },
+        "copy_bytes": {
+          "va": "0x40b554d0",
+          "bytes": 64
+        },
+        "no_library": {
+          "va": "0x40b60fe0",
+          "bytes": 1088
+        },
+        "evaluate": {
+          "va": "0x40b5a1f8",
+          "bytes": 504
+        },
+        "preview_worker": {
+          "va": "0x40b5e4d4",
+          "bytes": 3008
+        },
+        "preview_callback": {
+          "va": "0x40b55b50",
+          "bytes": 696
+        },
+        "retire_private": {
+          "va": "0x40b5f260",
+          "bytes": 340
+        },
+        "reset_display_queue": {
+          "va": "0x40b55e10",
+          "bytes": 628
+        },
+        "observe_application": {
+          "va": "0x40b5609c",
+          "bytes": 684
+        },
+        "record_read": {
+          "va": "0x40b56ca4",
+          "bytes": 436
+        },
+        "record_publish": {
+          "va": "0x40b56e58",
+          "bytes": 484
+        },
+        "persist_bootstrap": {
+          "va": "0x40b57280",
+          "bytes": 584
+        },
+        "card_worker_start": {
+          "va": "0x40b574c8",
+          "bytes": 400
+        },
+        "region_state": {
+          "va": "0x40b58894",
+          "bytes": 348
+        },
+        "persist_decide": {
+          "va": "0x40b579bc",
+          "bytes": 3008
+        },
+        "card_worker": {
+          "va": "0x40b5fe14",
+          "bytes": 1836
+        },
+        "record_valid": {
+          "va": "0x40b58d30",
+          "bytes": 596
+        },
+        "menu_text": {
+          "va": "0x40b58f84",
+          "bytes": 1284
+        },
+        "card_text": {
+          "va": "0x40b61580",
+          "bytes": 264
+        },
+        "menu_text.representative": {
+          "va": "0x40b61578",
+          "bytes": 3
+        },
+        "text_append": {
+          "va": "0x40b5fc40",
+          "bytes": 468
+        },
+        "develop_m_begin": {
+          "va": "0x40b594a0",
+          "bytes": 1812
+        },
+        "jpeg_worker": {
+          "va": "0x40b5f3b4",
+          "bytes": 1200
+        },
+        "jpeg_output": {
+          "va": "0x40b5af60",
+          "bytes": 824
+        },
+        "jpeg_lease": {
+          "va": "0x40b5b8a4",
+          "bytes": 668
+        },
+        "developed": {
+          "va": "0x40b5bb40",
+          "bytes": 132
+        },
+        "jpeg_encode_locked": {
+          "va": "0x40b5bbc4",
+          "bytes": 1104
+        },
+        "jpeg_encode_locked.capacities": {
+          "va": "0x40b617a0",
+          "bytes": 16
+        },
+        "jpeg_encode_locked.offsets": {
+          "va": "0x40b61790",
+          "bytes": 16
+        },
+        "jpeg_transform": {
+          "va": "0x40b5f864",
+          "bytes": 988
+        },
+        "z8_photo_lut_text_font.languages": {
+          "va": "0x40b61420",
+          "bytes": 5
+        },
+        "z8_rom_fonts": {
+          "va": "0x40b616bc",
+          "bytes": 192
+        },
+        "desire_bank": {
+          "va": "0x40b5d0a4",
+          "bytes": 648
+        },
+        "trim_frames": {
+          "va": "0x40b5f094",
+          "bytes": 460
+        },
+        "card_publish": {
+          "va": "0x40b60540",
+          "bytes": 604
+        },
+        "card_load": {
+          "va": "0x40b6079c",
+          "bytes": 1436
+        },
+        "card_worker.backoff": {
+          "va": "0x40b616a4",
+          "bytes": 24
+        },
+        "z8_photo_lut_jpeg_entry": {
+          "va": "0x40b50000",
+          "bytes": 4
+        },
+        "z8_photo_lut_jpeg": {
+          "va": "0x40b5aefc",
+          "bytes": 100
+        },
+        "z8_photo_lut_output_alloc_entry": {
+          "va": "0x40b50004",
+          "bytes": 8
+        },
+        "z8_photo_lut_output_alloc": {
+          "va": "0x40b5a638",
+          "bytes": 2244
+        },
+        "z8_photo_lut_medium_entry": {
+          "va": "0x40b5000c",
+          "bytes": 12
+        },
+        "z8_photo_lut_medium": {
+          "va": "0x40b5b298",
+          "bytes": 188
+        },
+        "z8_photo_lut_small_entry": {
+          "va": "0x40b50018",
+          "bytes": 12
+        },
+        "z8_photo_lut_small": {
+          "va": "0x40b5b354",
+          "bytes": 188
+        },
+        "z8_photo_lut_xmp_entry": {
+          "va": "0x40b50024",
+          "bytes": 8
+        },
+        "z8_photo_lut_xmp": {
+          "va": "0x40b5c180",
+          "bytes": 1312
+        },
+        "z8_photo_lut_text_font_entry": {
+          "va": "0x40b5002c",
+          "bytes": 12
+        },
+        "z8_photo_lut_text_font": {
+          "va": "0x40b5c6a0",
+          "bytes": 528
+        },
+        "z8_photo_lut_boot_entry": {
+          "va": "0x40b50038",
+          "bytes": 164
+        },
+        "z8_photo_lut_boot": {
+          "va": "0x40b589f0",
+          "bytes": 832
+        },
+        "z8_photo_lut_frame_entry": {
+          "va": "0x40b500dc",
+          "bytes": 172
+        },
+        "z8_photo_lut_frame": {
+          "va": "0x40b54994",
+          "bytes": 1764
+        },
+        "z8_photo_lut_queue_entry": {
+          "va": "0x40b50188",
+          "bytes": 252
+        },
+        "z8_photo_lut_queue": {
+          "va": "0x40b55510",
+          "bytes": 1600
+        },
+        "z8_photo_lut_mode_entry": {
+          "va": "0x40b50284",
+          "bytes": 164
+        },
+        "z8_photo_lut_mode_enter": {
+          "va": "0x40b56350",
+          "bytes": 904
+        },
+        "z8_photo_lut_mode_exit_entry": {
+          "va": "0x40b50328",
+          "bytes": 164
+        },
+        "z8_photo_lut_mode_exit": {
+          "va": "0x40b566d8",
+          "bytes": 160
+        },
+        "z8_photo_lut_reset_entry": {
+          "va": "0x40b503cc",
+          "bytes": 168
+        },
+        "z8_photo_lut_queue_reset": {
+          "va": "0x40b55e08",
+          "bytes": 8
+        },
+        "z8_photo_lut_construct_entry": {
+          "va": "0x40b50474",
+          "bytes": 168
+        },
+        "z8_photo_lut_queue_construct": {
+          "va": "0x40b56084",
+          "bytes": 16
+        },
+        "z8_photo_lut_will_apply_entry": {
+          "va": "0x40b5051c",
+          "bytes": 164
+        },
+        "z8_photo_lut_will_apply": {
+          "va": "0x40b56094",
+          "bytes": 8
+        },
+        "z8_photo_lut_applied_entry": {
+          "va": "0x40b505c0",
+          "bytes": 172
+        },
+        "z8_photo_lut_applied": {
+          "va": "0x40b56348",
+          "bytes": 8
+        },
+        "z8_photo_lut_pool_init_entry": {
+          "va": "0x40b5066c",
+          "bytes": 164
+        },
+        "z8_photo_lut_pool_init_exit_entry": {
+          "va": "0x40b50710",
+          "bytes": 164
+        },
+        "z8_photo_lut_shutdown_entry": {
+          "va": "0x40b507b4",
+          "bytes": 168
+        },
+        "z8_photo_lut_shutdown": {
+          "va": "0x40b56778",
+          "bytes": 104
+        },
+        "z8_photo_lut_power_cancel_entry": {
+          "va": "0x40b5085c",
+          "bytes": 160
+        },
+        "z8_photo_lut_power_cancel": {
+          "va": "0x40b567e0",
+          "bytes": 196
+        },
+        "z8_photo_lut_bank_reset_result_entry": {
+          "va": "0x40b508fc",
+          "bytes": 168
+        },
+        "z8_photo_lut_bank_reset_result": {
+          "va": "0x40b5d560",
+          "bytes": 152
+        },
+        "z8_photo_lut_still_m_entry": {
+          "va": "0x40b509a4",
+          "bytes": 64
+        },
+        "z8_photo_lut_still_m_begin": {
+          "va": "0x40b59488",
+          "bytes": 24
+        },
+        "z8_photo_lut_still_m_end": {
+          "va": "0x40b59bb4",
+          "bytes": 168
+        },
+        "z8_photo_lut_still_curve_entry": {
+          "va": "0x40b509e4",
+          "bytes": 64
+        },
+        "z8_photo_lut_still_curve_begin": {
+          "va": "0x40b59c5c",
+          "bytes": 296
+        },
+        "z8_photo_lut_still_curve_end": {
+          "va": "0x40b59d84",
+          "bytes": 36
+        },
+        "z8_photo_lut_live_m_entry": {
+          "va": "0x40b50a24",
+          "bytes": 68
+        },
+        "z8_photo_lut_live_m_begin": {
+          "va": "0x40b59da8",
+          "bytes": 136
+        },
+        "z8_photo_lut_live_m_end": {
+          "va": "0x40b59e30",
+          "bytes": 168
+        },
+        "z8_photo_lut_live_curve_entry": {
+          "va": "0x40b50a68",
+          "bytes": 64
+        },
+        "z8_photo_lut_live_curve_begin": {
+          "va": "0x40b59ed8",
+          "bytes": 800
+        },
+        "z8_photo_lut_live_curve_end": {
+          "va": "0x40b5a3f0",
+          "bytes": 36
+        },
+        "z8_photo_lut_colour_rgb": {
+          "va": "0x40b50aa8",
+          "bytes": 68
+        },
+        "z8_photo_lut_colour_rgb_fallback": {
+          "va": "0x40b50ae4",
+          "bytes": 0
+        },
+        "z8_photo_lut_colour_nlg": {
+          "va": "0x40b50aec",
+          "bytes": 68
+        },
+        "z8_photo_lut_colour_nlg_fallback": {
+          "va": "0x40b50b28",
+          "bytes": 0
+        },
+        "z8_photo_lut_colour_m2": {
+          "va": "0x40b50b30",
+          "bytes": 104
+        },
+        "z8_photo_lut_colour_m2_fallback": {
+          "va": "0x40b50b90",
+          "bytes": 0
+        },
+        "z8_photo_lut_colour_m1": {
+          "va": "0x40b50b98",
+          "bytes": 100
+        },
+        "z8_photo_lut_colour_m1_fallback": {
+          "va": "0x40b50bf4",
+          "bytes": 0
+        },
+        "z8_photo_lut_colour_cpxs": {
+          "va": "0x40b50bfc",
+          "bytes": 96
+        },
+        "z8_photo_lut_colour_cpxs_fallback": {
+          "va": "0x40b50c54",
+          "bytes": 0
+        },
+        "z8_photo_lut_menu_refresh": {
+          "va": "0x40b50c68",
+          "bytes": 48
+        },
+        "z8_photo_lut_menu_refresh_base": {
+          "va": "0x40b50c78",
+          "bytes": 0
+        },
+        "z8_photo_lut_row_refresh": {
+          "va": "0x40b5d32c",
+          "bytes": 564
+        },
+        "z8_lut_crc32": {
+          "va": "0x40b50ca0",
+          "bytes": 188
+        },
+        "z8_lut_sha256": {
+          "va": "0x40b50d5c",
+          "bytes": 140
+        },
+        "z8_lut_basis_key": {
+          "va": "0x40b51174",
+          "bytes": 32
+        },
+        "z8_lut_isp_look_id": {
+          "va": "0x40b51194",
+          "bytes": 296
+        },
+        "z8_lut_fit_id": {
+          "va": "0x40b512e4",
+          "bytes": 164
+        },
+        "z8_lut_look_id": {
+          "va": "0x40b51388",
+          "bytes": 208
+        },
+        "z8_lut_name_valid": {
+          "va": "0x40b51458",
+          "bytes": 448
+        },
+        "z8_lut_isp_valid": {
+          "va": "0x40b51618",
+          "bytes": 688
+        },
+        "z8_lut_validate": {
+          "va": "0x40b518c8",
+          "bytes": 2152
+        },
+        "z8_lut_select": {
+          "va": "0x40b52130",
+          "bytes": 108
+        },
+        "z8_lut_isp": {
+          "va": "0x40b5219c",
+          "bytes": 68
+        },
+        "z8_lut_rgb": {
+          "va": "0x40b521e0",
+          "bytes": 544
+        },
+        "z8_lut_surface_cancel": {
+          "va": "0x40b52400",
+          "bytes": 1592
+        },
+        "z8_lut_surface": {
+          "va": "0x40b52a38",
+          "bytes": 8
+        },
+        "z8_lut_preview_build_cancel": {
+          "va": "0x40b52a40",
+          "bytes": 1248
+        },
+        "z8_lut_preview_build": {
+          "va": "0x40b52f20",
+          "bytes": 8
+        },
+        "z8_lut_preview_surface_cancel": {
+          "va": "0x40b52f28",
+          "bytes": 776
+        },
+        "z8_lut_preview_surface": {
+          "va": "0x40b53230",
+          "bytes": 8
+        },
+        "z8_meta_append": {
+          "va": "0x40b53238",
+          "bytes": 3500
+        },
+        "memcpy": {
+          "va": "0x40b548e4",
+          "bytes": 28
+        },
+        "memset": {
+          "va": "0x40b54900",
+          "bytes": 24
+        },
+        "z8_photo_lut_capture_refresh": {
+          "va": "0x40b54918",
+          "bytes": 124
+        },
+        "z8_photo_lut_bank_copy": {
+          "va": "0x40b568a4",
+          "bytes": 1024
+        },
+        "z8_photo_lut_settings_wait": {
+          "va": "0x40b5703c",
+          "bytes": 580
+        },
+        "z8_photo_lut_settings_restored": {
+          "va": "0x40b57658",
+          "bytes": 60
+        },
+        "z8_photo_lut_restore_defaults": {
+          "va": "0x40b57694",
+          "bytes": 116
+        },
+        "z8_photo_lut_defaults": {
+          "va": "0x40b57708",
+          "bytes": 692
+        },
+        "z8_photo_lut_blob_write": {
+          "va": "0x40b5857c",
+          "bytes": 792
+        },
+        "z8_photo_lut_output_budget": {
+          "va": "0x40b5a414",
+          "bytes": 548
+        },
+        "z8_photo_lut_thumbnail": {
+          "va": "0x40b5b410",
+          "bytes": 1172
+        },
+        "z8_photo_lut_file_graph": {
+          "va": "0x40b5c014",
+          "bytes": 364
+        },
+        "z8_photo_lut_menu_entry": {
+          "va": "0x40b5c8b0",
+          "bytes": 764
+        },
+        "z8_photo_lut_menu_ok": {
+          "va": "0x40b5cbac",
+          "bytes": 1272
+        },
+        "z8_photo_lut_runtime_layout": {
+          "va": "0x40b60f30",
+          "bytes": 172
+        }
+      },
+      "source_sha256": {
+        "z8photolut/src/firmware.c": "48329216e32c0017aebb30d89716f0227bb76541188d78605d24719bbf3a184b",
+        "z8photolut/src/firmware.h": "3ddf06ee5d1feb9f57f16c0dbd1e8ad6f773a8dc576e2e3c40be1feda475100f",
+        "z8photolut/src/fonts.h": "91980e6e241a0a73c3fcaecf85c979f3c3fb7b057502df88399aa305d9a35864",
+        "z8photolut/src/hooks.S": "b545a1e1034e5ccb3215dcd5f81ac9c29740987c24d257e13d24d11c2d93c249",
+        "z8photolut/src/lut.c": "946122c81fd16fde73fa399ebf3d0b1dea404c1957a03fcb44d513cffd0eb33c",
+        "z8photolut/src/lut.h": "83cb59986ce87b3a32b673787fbcdb0e2e5d7fc66a8cda46dc37cb9980fc00d4",
+        "z8photolut/src/metadata.c": "17bed9631f67a6f5451f75220288cb15c559ec456956f1c17dd03b42811f266c",
+        "z8photolut/src/metadata.h": "c194c7a714c9c548d87a57b19908415202040ce52c02c9f0dafd145037f5bd4a",
+        "z8photolut/src/unit.c": "5d4b1a97376b90fb8a9408413f82add408dd0cef7b508067dec05cf1ea94f26e"
+      },
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "flags": [
+        "--target=aarch64-none-elf",
+        "-O2",
+        "-ffreestanding",
+        "-fno-builtin",
+        "-fno-stack-protector",
+        "-fno-unwind-tables",
+        "-fno-asynchronous-unwind-tables",
+        "-mgeneral-regs-only",
+        "-mstrict-align",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-mno-outline-atomics",
+        "-fno-vectorize",
+        "-fno-slp-vectorize",
+        "-Iz8photolut/src"
+      ],
+      "resource": "resources/photo-lut.bin"
     }
   }
 }
