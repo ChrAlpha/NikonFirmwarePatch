@@ -8,6 +8,11 @@ STRING_IDS = {'opengate-nraw': (3137,5), 'pixelshift': (3142,5), 'prores': (3147
               'opengate-e1': (3225,9), 'sdr-heif': (3234,4), 'photo-areas': (3238,12)}
 TEXT, TABLES, TABLES_END = 0x40A50000, 0x40A7C000, 0x40AF0000   # E2: tables moved up 48 KiB for the open-gate help text
 STRING_END = 3225                 # without the open-gate E1 strings (v0.4.0 layout)
+# Strings kept in their provider's own runtime-rewritten text blocks. With one selected, every shared
+# id is present (unselected ones empty), entry SHARED_END ends the shared text and is never displayed,
+# and the private ids follow it; their last entry ends the table.
+SHARED_END = max(first+count for first,count in STRING_IDS.values())
+PRIVATE_IDS = {'photo-lut': (SHARED_END+1,12)}
 BANK, CONFIG = 0x40980000, 0x40980F00
 ROWS, EVENTS, PAGE, CALLBACK = 0x3AA4758, 0x3AA4EE8, 0x4BCC2B0, 0x4BF3A80
 VIDEO_ROWS, VIDEO_EVENTS = 0x40A30000, 0x40A31000
@@ -16,6 +21,7 @@ VIDEO_ROWS, VIDEO_EVENTS = 0x40A30000, 0x40A31000
 class Strings:
     def __init__(self):
         self.groups = {}
+        self.private = {}
 
     def add(self, name, translations):
         first,count=STRING_IDS[name]
@@ -24,11 +30,23 @@ class Strings:
         self.groups[name]=translations
         return list(range(first,first+count))
 
+    def add_private(self,name,blocks,language_block):
+        """Ids whose UTF-16 text the provider writes itself. blocks[g] = (address, count+1 byte starts
+        from address, the last one ending the final string); language_block[k] picks language k's block."""
+        first,count=PRIVATE_IDS[name]
+        require(name not in self.private and len(language_block)==36 and set(language_block)<=set(range(len(blocks))),
+                'Private string provider shape')
+        require(all(len(starts)==count+1 and starts[0]==0 and list(starts)==sorted(starts) and not any(x%2 for x in starts)
+                    for _,starts in blocks),'Private string block shape')
+        self.private[name]=(blocks,language_block)
+        return list(range(first,first+count))
+
     def emit(self,img):
-        if not self.groups:
+        if not self.groups and not self.private:
             return {}
         text,tables=bytearray(),bytearray()
-        end=max([STRING_END]+[STRING_IDS[n][0]+STRING_IDS[n][1] for n in self.groups])
+        end=SHARED_END if self.private else max([STRING_END]+[STRING_IDS[n][0]+STRING_IDS[n][1] for n in self.groups])
+        entries=max([end+1]+[first+count+1 for first,count in (PRIVATE_IDS[n] for n in self.private)])
         for language in range(36):
             table=img.u64(0x311C5A0+8*language)-BASE
             blob=img.u64(0x387AF58+8*language)-BASE
@@ -42,14 +60,23 @@ class Strings:
                 offsets.append(TEXT+len(text)-BASE-blob)
                 text.extend(value.encode('utf-16le'))
             offsets.append(TEXT+len(text)-BASE-blob)
-            require(len(offsets)==end+1,'Shared string shape')
+            for name,(blocks,language_block) in self.private.items():
+                first,count=PRIVATE_IDS[name]
+                require(len(offsets)==first,'Private string position')
+                address,starts=blocks[language_block[language]]
+                offsets.extend(address+start-BASE-blob for start in starts)
+            require(len(offsets)==entries,'Shared string shape')
             at=TABLES+len(tables)
             tables.extend(struct.pack(f'<{len(offsets)}i',*offsets))
             img.put(0x311C5A0+8*language,struct.pack('<Q',at),f'shared language directory {language}')
         require(TEXT+len(text)<=TABLES and TABLES+len(tables)<=TABLES_END,'Shared strings overflow')
         img.put(TEXT-BASE,text,'shared selected-feature strings',expect_zero=True)
         img.put(TABLES-BASE,tables,'shared 36 language offset tables',expect_zero=True)
-        return dict(features=sorted(self.groups),entries=end+1,text_bytes=len(text),table_bytes=len(tables),text=hex(TEXT),tables=hex(TABLES))
+        detail=dict(features=sorted(self.groups),entries=entries,text_bytes=len(text),table_bytes=len(tables),text=hex(TEXT),tables=hex(TABLES))
+        if self.private:
+            detail['private']={name:dict(ids=list(PRIVATE_IDS[name]),blocks=[hex(address) for address,_ in blocks])
+                               for name,(blocks,_) in self.private.items()}
+        return detail
 
 
 class VideoMenu:
