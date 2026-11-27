@@ -56,6 +56,23 @@ def decode(raw):
     return b
 
 
+FEATURES = ('video-recording','log-colour','still-photo-tools','raw-precapture','photo-lut')
+
+
+def reviewed_recipes(photo_lut):
+    """combinations.json, or for photo-lut selections the overlay that continues its exact catalogue."""
+    raw = (HERE/'resources/combinations.json').read_bytes()
+    recipes = json.loads(raw)
+    need(recipes['schema'] == 2, 'Unsupported recipe schema')
+    if not photo_lut:
+        return recipes
+    overlay = json.loads((HERE/'resources/combinations-photo-lut.json').read_text())
+    need(overlay['schema'] == 2 and overlay['base'] == {'file': 'resources/combinations.json', 'sha256': sha(raw),
+                                                        'patches': len(recipes['patches'])},
+         'Photo LUT recipes extend a different combinations.json')
+    return {'profiles': overlay['profiles'], 'patches': recipes['patches'] + overlay['patches']}
+
+
 def verify_pair(original, candidate, features=None, *, expected_version=None, expected_tag=None):
     # Trusted published data only: do not accept a candidate's own manifest as its specification.
     requested_features = features is not None
@@ -71,17 +88,17 @@ def verify_pair(original, candidate, features=None, *, expected_version=None, ex
     need(a[:112] == b[:112] and a[128:581844] == b[128:581844] and
          a[82389555:-16] == b[82389555:-16], 'Non-EG module or header changed')
     old, new = a[581844:82389555], b[581844:82389555]
-    order=('video-recording','log-colour','still-photo-tools','raw-precapture')
-    recipes=json.loads((HERE/'resources/combinations.json').read_text())
-    need(recipes['schema']==2,'Unsupported recipe schema')
-    profiles=recipes['profiles']
+    order=FEATURES
     if features is None:
+        # Entry hooks only their own group writes (log-colour: lg_tag26_tail; photo-lut: main JPEG encode).
         features=[]
-        for name,offset in [('video-recording',0x62E150),('log-colour',0xFBA508),('still-photo-tools',0x40EC8D24-0x40160000),('raw-precapture',0xE0FE90)]:
+        for name,offset in [('video-recording',0x62E150),('log-colour',0x572D94),('still-photo-tools',0x40EC8D24-0x40160000),
+                            ('raw-precapture',0xE0FE90),('photo-lut',0xD4EB8C)]:
             if old[offset:offset+4]!=new[offset:offset+4]:features.append(name)
     need(features and len(features)==len(set(features)) and set(features)<=set(order),'Invalid feature selection')
     features=[f for f in order if f in features]
-    profile=profiles['+'.join(features)]
+    recipes=reviewed_recipes('photo-lut' in features)
+    profile=recipes['profiles']['+'.join(features)]
     identity=new[0x14EAA90:0x14EAA98]
     old_identity=old[0x14EAA90:0x14EAA98]
     if expected_version is not None:
@@ -126,7 +143,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('original',type=Path)
     ap.add_argument('candidate',type=Path)
-    ap.add_argument('--features', nargs='+', choices=('video-recording','log-colour','still-photo-tools','raw-precapture'), help='Expected new features; otherwise detect changed entry hooks')
+    ap.add_argument('--features', nargs='+', choices=FEATURES, help='Expected new features; otherwise detect changed entry hooks')
     ap.add_argument('--version', help='Expected output version NN.NN; otherwise check identity consistency only')
     ap.add_argument('--tag', help='Expected output tag; requires --version; default p0 when --version is set')
     a = ap.parse_args()

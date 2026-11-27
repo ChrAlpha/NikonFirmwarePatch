@@ -12,7 +12,7 @@ def verify_contract(old,new,features):
     base=0x40160000
     read=lambda image,fmt,at:struct.unpack_from(fmt,image,at)
     framing = quality = 'video-recording' in features
-    log, photo, raw = (s in features for s in ('log-colour','still-photo-tools','raw-precapture'))
+    log, photo, raw, lut = (s in features for s in ('log-colour','still-photo-tools','raw-precapture','photo-lut'))
     video=framing or quality or log
     if video:
         rows,events,count=read(new,'<QQH',0x4BCC2C0)
@@ -37,11 +37,14 @@ def verify_contract(old,new,features):
     # are present exactly for their selected modules. String IDs stay fixed across masks.
     ranges=[(3137,3142,framing),(3142,3147,photo),(3147,3153,quality),
             (3153,3161,framing),(3161,3217,quality),(3217,3225,log),(3225,3234,framing),(3234,3238,photo),(3238,3250,photo)]
-    entries=3251 if photo else (3235 if framing else 3226)             # the open-gate E1/E2 strings extend the table only with framing
+    # The open-gate E1/E2 strings extend the table only with framing. Photo LUT strings follow one
+    # boundary id (3250) and live in its runtime-rewritten text blocks (English, Simplified and
+    # Traditional Chinese); they end the table.
+    entries=3264 if lut else (3251 if photo else (3235 if framing else 3226))
     for language in range(36):
         table=read(new,'<Q',0x311C5A0+8*language)[0]
         original_table=read(old,'<Q',0x311C5A0+8*language)[0]
-        if not (photo or video):
+        if not (photo or video or lut):
             need(table==original_table,'RAW-only keeps factory language directory')
             continue
         need(table==STRING_TABLES+language*entries*4,'language table position')
@@ -55,9 +58,43 @@ def verify_contract(old,new,features):
                 need(0x40A50000<=a<=b<=STRING_TABLES,'added string bounds')
                 need(bool(b-a)==enabled,'selected string presence')
                 new[a-base:b-base].decode('utf-16le')
+        if lut:
+            need(0x40A50000<=blob+offsets[3250]<=STRING_TABLES,'shared string end')
+            block=0x40B69000+0x800*(1 if language==8 else 2 if language==9 else 0)
+            for ident in range(3251,3263):
+                a,b=blob+offsets[ident],blob+offsets[ident+1]
+                need(block<=a<b<=block+0x800 and a%2==0 and b%2==0,'photo LUT string bounds')
+                new[a-base:b-base].decode('utf-16le')
+    # Photo shooting menu: an unselected custom row stays hidden (0x2CAA photo-lut, 0x2C13 pixel shift).
+    hidden=[item for item,shown in ((0x2CAA,lut),(0x2C13,photo)) if not shown]
+    need(new[0x479704:0x479708]==struct.pack('<I',0xD28EF181 if hidden==[0x2C13] else 0xD28EF101),'photo menu hide list')
+    need(new[0x479714:0x479718]==(struct.pack('<I',0x52800002|len(hidden)<<5) if len(hidden)<2 else old[0x479714:0x479718]),'photo menu hide count')
+    refresh=read(new,'<Q',0x4BF1690)[0]
+    need(0x40B50000<=refresh<0x40B68000 if lut else 0x40990000<=refresh<0x409D8000 if photo else refresh==0x405D9808,'photo menu refresh owner')
+    if lut:
+        item=read(new,'<11I',0x3C6F790+2*44)
+        need(item[6]==0x2CAA and item[0]==item[2]==3251 and item[1]==3252 and item[5]==3253,'photo LUT row')
+        events=[read(new,'<4Q',0x3CA94A0+32*i) for i in range(12)]
+        need([e[3] for e in events if e[0] in (0x286,0x29F,0x2AE)]==[0xF8]*3,'photo LUT row opens state 0xf8')
+        callbacks,page=read(new,'<Q',0x4C059C0+40)[0],read(new,'<Q',0x4C059C0+80)[0]
+        need(0x40B68000<=callbacks<0x40B69000 and 0x40B68000<=page<0x40B69000,'photo LUT option page')
+    # Log looks: the still-develop and live-view colour builder calls reach photo LUT code, and the five
+    # colour-chain sites enter its lane hooks, which fall back to log-colour's hooks or the native code.
+    def target(site):
+        word=read(new,'<I',site-base)[0]
+        return word>>26,site+(((word&0x3FFFFFF)^0x2000000)-0x2000000)*4
+    for site in (0x41053C50,0x41053DA0,0x41052C14,0x41052E04):
+        kind,to=target(site)
+        need(kind==0x25 and 0x40B50000<=to<0x40B68000 if lut else new[site-base:site-base+4]==old[site-base:site-base+4],
+             'photo LUT colour build call')
+    for site in (0x4111A508,0x4111A6D4,0x41116CB4,0x41116010,0x4111A198):
+        kind,to=target(site)
+        need(kind==5 and 0x40B50000<=to<0x40B68000 if lut else kind==5 and 0x40B00000<=to<0x40B08000 if log
+             else new[site-base:site-base+4]==old[site-base:site-base+4],'colour chain site owner')
+    if not lut:need(not any(new[0x40B50000-base:0x40B6E000-base]),'photo LUT region unused')
     loader=read(new,'<II',0x1024D8C)
     end=((loader[0]>>5)&65535)|(((loader[1]>>5)&65535)<<16)
-    if video or photo:
+    if video or photo or lut:
         need(0x40AE2000<=end<=0x40C00000 and end%4096==0,'copy boundary covers resources')
     else:
         # The 228-byte RAW recording menu starts at 0x409F9000 and needs the next page.
@@ -82,6 +119,7 @@ def verify_contract(old,new,features):
         need(read(new,'<H',0x4BD79D0+32)[0]==7,'crop menu row count')
         need(new[0x409ED000-base:0x409F0000-base]==bytes(0x3000),'pixel shift initial worker state')
     if log:need(end>=0x40B50000 and not any(new[0x40B0E000-base:0x40B0F100-base]),'Log private state initialized')
+    if lut:need(end>=0x40B6E000 and not any(new[0x40B6B000-base:0x40B6E000-base]),'Photo LUT private state and develop pages initialized')
     if quality:need(new[0x40A40000-base]==0,'star force initially clear')
     if framing:need(not any(new[0x4097F000-base:0x40980000-base]),'AP state initialized')
     if framing:
@@ -97,5 +135,6 @@ def verify_contract(old,new,features):
         target=site+(((word&0x3FFFFFF)^0x2000000)-0x2000000)*4
         need((word>>26==0x25 and target==0x40968000) if framing else new[site-base:site-base+4]==old[site-base:site-base+4],
              '4.1K 3:2 AF geometry entry')
-    return dict(status='PASS',video_menu=video,language_tables=36 if photo or video else 0,offsets_per_language=entries if photo or video else 3137,
+    return dict(status='PASS',video_menu=video,photo_menu_hidden=[hex(i) for i in hidden],
+                language_tables=36 if photo or video or lut else 0,offsets_per_language=entries if photo or video or lut else 3137,
                 exact_group_visibility=True,zero_state=True,loader_end=hex(end))
