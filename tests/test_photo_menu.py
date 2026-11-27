@@ -3,6 +3,7 @@
 
 The dispatcher (callback data 0x4bf1690) calls the previous refresh owner, the stock 0x405d9808 or with
 still-photo-tools pixel shift's psm_photo_refresh, then the photo LUT row, and returns the first result."""
+import json
 from pathlib import Path
 import struct
 import sys
@@ -25,7 +26,9 @@ class PhotoMenuRefreshTests(unittest.TestCase):
     def setUpClass(cls):
         cls.raw, profile = load('photo-lut')
         cls.entries = {k: int(v['va'], 16) for k, v in profile['symbols'].items() if not k.startswith('$')}
-        cls.psm = int(load('pixelshift')[1]['symbols']['psm_photo_refresh']['va'], 16)
+        # Pixel shift's refresh entry from its reviewed record (its C unit need not be built here).
+        units = json.loads((ROOT/'resources/compiled.json').read_text())['units']
+        cls.psm = int(units['pixelshift']['symbols']['psm_photo_refresh']['va'], 16)
 
     def machine(self, previous):
         code, owners = fallbacks(self.raw, self.entries, {hook: None for *_, hook in COLOUR_SITES}, previous)
