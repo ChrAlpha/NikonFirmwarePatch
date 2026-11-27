@@ -19,6 +19,7 @@ SOURCE_FILES=(
     'docs/log-colour.md',
     'docs/opengate-nraw.md',
     'docs/photo-crop.md',
+    'docs/photo-lut.md',
     'docs/pixelshift.md',
     'docs/prores.md',
     'docs/raw-precapture.md',
@@ -28,21 +29,45 @@ SOURCE_FILES=(
     'docs/validation.md',
     'features.py',
     'patch.py',
+    'photo_lut.py',
+    'requirements-photo-lut-log.txt',
     'requirements.txt',
+    'resources/combinations-photo-lut.json',
     'resources/combinations.json',
     'resources/compiled.json',
     'resources/gui-catalog.json',
     'resources/input.json',
+    'resources/photo-lut-fonts.json',
     'resources/precapture.json',
     'resources/profile.json',
+    'tests/photo_lut_fixtures.py',
+    'tests/photo_lut_native.c',
+    'tests/test_colour_chain.py',
     'tests/test_compiled_paths.py',
+    'tests/test_photo_lut.py',
+    'tests/test_photo_lut_card.py',
+    'tests/test_photo_lut_develop.py',
+    'tests/test_photo_lut_fit.py',
+    'tests/test_photo_lut_font.py',
+    'tests/test_photo_lut_hooks.py',
+    'tests/test_photo_lut_library.py',
+    'tests/test_photo_lut_metadata.py',
+    'tests/test_photo_lut_native_contracts.py',
+    'tests/test_photo_lut_native_graph.py',
+    'tests/test_photo_lut_native_output.py',
+    'tests/test_photo_lut_persistence.py',
+    'tests/test_photo_lut_xmp_hook.py',
+    'tests/test_photo_menu.py',
     'tests/validate.py',
     'tests/validate_combinations.py',
     'tests/validate_distribution.py',
     'tests/validate_features.py',
     'tests/validate_prebuilt_cli.py',
+    'tools/check_photo_lut_capture.py',
     'tools/check_release.py',
     'tools/compile_units.py',
+    'tools/measure_photo_lut_kernel.py',
+    'tools/photo_lut_fonts.py',
     'tools/review_recipes.py',
     'verify.py',
     'z8anamorphic/__init__.py',
@@ -143,6 +168,21 @@ SOURCE_FILES=(
     'z8patch/photo_shared.py',
     'z8patch/shared.py',
     'z8patch/src/shared.S',
+    'z8photolut/__init__.py',
+    'z8photolut/basis.py',
+    'z8photolut/cube.py',
+    'z8photolut/fit.py',
+    'z8photolut/library.py',
+    'z8photolut/patcher.py',
+    'z8photolut/src/firmware.c',
+    'z8photolut/src/firmware.h',
+    'z8photolut/src/fonts.h',
+    'z8photolut/src/hooks.S',
+    'z8photolut/src/lut.c',
+    'z8photolut/src/lut.h',
+    'z8photolut/src/metadata.c',
+    'z8photolut/src/metadata.h',
+    'z8photolut/src/unit.c',
     'z8pixelshift/__init__.py',
     'z8pixelshift/patcher.py',
     'z8pixelshift/src/af_unit.c',
@@ -342,7 +382,7 @@ REPOSITORY_FILES=(
 )
 CODE_FILES=('resources/precapture.bin', 'resources/pixelshift.bin', 'resources/pixelshift-af.bin', 'resources/opengate.bin', 'resources/anamorphic.bin', 'resources/h265.bin', 'resources/log.bin', 'resources/quality.bin', 'resources/shared.bin', 'resources/heif-format.bin', 'resources/heif-capture.bin', 'resources/heif-srgb.bin', 'resources/area-sizes.bin', 'resources/area-formula.bin',
             'resources/area-quick.bin', 'resources/area-thumbnail.bin', 'resources/heif-drive.bin',
-            'resources/heif-icc.bin', 'resources/precapture-menu.bin', 'resources/framing-fixes.bin')
+            'resources/heif-icc.bin', 'resources/precapture-menu.bin', 'resources/framing-fixes.bin', 'resources/photo-lut.bin')
 MANIFEST='release-manifest.json'
 # Separate post-production download: the F LUT with its identity, numerical checks, guide and license,
 # flattened into one folder (archive name -> checkout path). It carries no firmware code.
@@ -377,10 +417,14 @@ def check_release(path,expected_commit=None):
     units=json.loads((ROOT/'resources/compiled.json').read_text())['units']
     need(set(CODE_FILES)=={u['resource'] for u in units.values()},'Code allowlist differs')
     need(record['compiled_units']==units,'Compiler/source provenance mismatch')
+    inherit=record.get('inherited_units')
+    need(inherit is None or (set(inherit)=={'tag','source_commit','archive_sha256','units'} and re.fullmatch(TAG,inherit['tag'])
+         and re.fullmatch('[0-9a-f]{40}',inherit['source_commit']) and re.fullmatch('[0-9a-f]{64}',inherit['archive_sha256'])
+         and inherit['units'] and set(inherit['units'])<=set(units)),'Invalid inherited-unit provenance')
     for name,unit in units.items():
         raw=files[unit['resource']]
         need(len(raw)==unit['bytes'] and digest(raw)==unit['sha256'],'Unreviewed machine code: '+name)
-    return dict(status='PASS',tag=record['tag'],source_commit=record['source_commit'],source_files=len(SOURCE_FILES),binary_files=list(CODE_FILES),code_bytes=sum(len(files[n]) for n in CODE_FILES),archive_sha256=digest(path.read_bytes()),firmware_included=False,scope='Archive members, source identity and pinned patch bytes')
+    return dict(status='PASS',tag=record['tag'],source_commit=record['source_commit'],source_files=len(SOURCE_FILES),binary_files=list(CODE_FILES),code_bytes=sum(len(files[n]) for n in CODE_FILES),archive_sha256=digest(path.read_bytes()),inherited_units=inherit['units'] if inherit else [],firmware_included=False,scope='Archive members, source identity and pinned patch bytes')
 
 def check_lut(path):
     """The F LUT download: exact members, each byte-equal to this checkout, and the LUT matching its identity."""

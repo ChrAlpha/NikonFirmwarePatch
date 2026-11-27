@@ -5,14 +5,17 @@ from pathlib import Path
 from unittest.mock import patch
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
-from z8patch.compiled import load
+from features import FEATURES
+from z8patch.compiled import compiler_identity,load
 from tools.check_release import CODE_FILES,MANIFEST,check_lut,check_release
 
 def need(ok,message):
     if not ok:raise RuntimeError(message)
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--stock',type=Path);ap.add_argument('--archive',type=Path);ap.add_argument('--lut',type=Path,help='F LUT ZIP built with the toolkit')
-    ap.add_argument('--archive-only',action='store_true');ap.add_argument('--report',type=Path,required=True);a=ap.parse_args()
+    ap.add_argument('--archive-only',action='store_true');ap.add_argument('--report',type=Path,required=True)
+    ap.add_argument('--compiler',nargs='+',default=['/usr/bin/clang'],help='Clang executables; each unit is compiled by the one of its reviewed identity')
+    a=ap.parse_args()
     need(not a.report.exists(),'Report exists');need(a.archive if a.archive_only else a.stock,'Provide stock or archive-only')
     rows=[];failures=[]
     def reject(name,fn):
@@ -37,16 +40,23 @@ def main():
                     raw=(ROOT/u['resource']).read_bytes();path.write_bytes(bytes([raw[0]^1])+raw[1:])
                     reject(name+' corrupt asset',lambda:load(name));path.unlink()
             out=temp/'missing-output'
-            cmd=[sys.executable,'-B',str(isolated/'patch.py'),str(a.stock.resolve()),'--features','video-recording','log-colour','still-photo-tools','raw-precapture','--version','00.00','--tag','t0','--output',str(out)]
+            cmd=[sys.executable,'-B',str(isolated/'patch.py'),str(a.stock.resolve()),'--features',*FEATURES,'--version','00.00','--tag','t0','--output',str(out)]
             result=subprocess.run(cmd,capture_output=True,text=True,env=dict(os.environ,PATH=''))
             need(result.returncode!=0 and 'Precompiled patch missing' in result.stderr and not out.exists(),'Missing prebuilt must stop CLI before output')
             rows.append(dict(test='missing asset CLI no compiler/no output',result='PASS'))
             # Compile from source without any prebuilt asset; exact code/symbol fingerprints are checked by load().
+            # Each unit needs the compiler it was reviewed with; units without one supplied are listed.
+            identities={compiler_identity(c) for c in a.compiler}
             with patch('z8patch.compiled.ROOT',isolated):
                 for name in units:
-                    code,_=load(name,'source','/usr/bin/clang')
+                    if units[name]['compiler'] not in identities:
+                        rows.append(dict(test=name+' source checkout without assets',result='NOT COMPARABLE',compiler=units[name]['compiler']))
+                        continue
+                    code,_=load(name,'source',a.compiler)
                     need(code==(ROOT/units[name]['resource']).read_bytes(),'Source-only byte mismatch')
                     rows.append(dict(test=name+' source checkout without assets',result='PASS'))
+            need(any(r['result']=='PASS' for r in rows if r['test'].endswith('source checkout without assets')),
+                 'No unit was reviewed with a supplied compiler')
         if a.archive:
             rows.append(dict(test='exact archive',**check_release(a.archive)))
             with zipfile.ZipFile(a.archive) as archive:members=[(e,archive.read(e)) for e in archive.infolist()]
@@ -70,6 +80,16 @@ def main():
                     return raw
                 write([(e,reseal(e,raw)) for e,raw in altered]);reject('resealed changed '+code,lambda:check_release(bad))
             reject('wrong source commit',lambda:check_release(a.archive,'0'*40))
+            # Inherited-unit provenance may only name reviewed units of this checkout.
+            def inherit(units):
+                def edit(e,raw):
+                    if e.filename!=prefix+'/'+MANIFEST:return raw
+                    record=json.loads(raw)
+                    record['inherited_units']=dict(tag='v0.5.1',source_commit='0'*40,archive_sha256='0'*64,units=units)
+                    return json.dumps(record).encode()
+                return [(e,edit(e,raw)) for e,raw in members]
+            write(inherit(['unreviewed']));reject('inherited provenance names an unreviewed unit',lambda:check_release(bad))
+            write(inherit([]));reject('empty inherited provenance',lambda:check_release(bad))
         if a.lut:
             rows.append(dict(test='exact LUT archive',**check_lut(a.lut)))
             with zipfile.ZipFile(a.lut) as archive:members=[(e,archive.read(e)) for e in archive.infolist()]
