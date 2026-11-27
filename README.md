@@ -83,7 +83,7 @@ python -m pip install -r requirements.txt
 python patch.py Z_8_0311.bin --check
 ```
 
-以下命令使用工具包的默认预编译模式。直接从 Git 源码构建时，在构建命令末尾加 `--code-source source --compiler clang`；已核对的编译器为 Apple clang 21.0.0（clang-2100.1.1.101），当前源码的 `photo-lut` 单元以 clang 19 核对，见 `resources/compiled.json`。`--compiler` 可给多个编译器，每个单元使用与其审阅记录身份一致的那个。其他编译器须产生相同字节、符号与入口地址。缺少或损坏预编译单元时工具会停止。
+以下命令使用工具包的默认预编译模式。直接从 Git 源码构建时，在构建命令末尾加 `--code-source source --compiler clang`；已核对的编译器为 Apple clang 21.0.0（clang-2100.1.1.101），当前源码的 `photo-lut` 单元以 clang 19 核对，见 `resources/compiled.json`。`--compiler` 可给多个编译器，每个单元使用与其审阅记录身份一致的那个；选择 `photo-lut` 时须同时给出两者，例如 `--compiler clang /path/to/clang-19`。其他编译器须产生相同字节、符号与入口地址。缺少或损坏预编译单元时工具会停止。
 
 ```sh
 # 单独构建视频录制组。
@@ -203,7 +203,7 @@ Check the input firmware.
 python patch.py Z_8_0311.bin --check
 ```
 
-The commands below use the toolkit’s default prebuilt mode. When building directly from Git source, append `--code-source source --compiler clang` to the build command. The reviewed compiler is Apple clang 21.0.0 (clang-2100.1.1.101); the current source’s `photo-lut` unit was reviewed with clang 19, as recorded in `resources/compiled.json`. `--compiler` accepts several compilers and uses for each unit the one with its reviewed identity. Any other compiler must reproduce the pinned bytes, symbols and entry addresses. Missing or damaged prebuilt units stop the build.
+The commands below use the toolkit’s default prebuilt mode. When building directly from Git source, append `--code-source source --compiler clang` to the build command. The reviewed compiler is Apple clang 21.0.0 (clang-2100.1.1.101); the current source’s `photo-lut` unit was reviewed with clang 19, as recorded in `resources/compiled.json`. `--compiler` accepts several compilers and uses for each unit the one with its reviewed identity; with `photo-lut` supply both, for example `--compiler clang /path/to/clang-19`. Any other compiler must reproduce the pinned bytes, symbols and entry addresses. Missing or damaged prebuilt units stop the build.
 
 ```sh
 # Build only the video recording group.
