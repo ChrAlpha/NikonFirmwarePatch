@@ -465,10 +465,31 @@ def validate_runtime(raw):
 SOURCE_FIELDS = dict(source_name=str, source_sha256=str, source_bytes=int, title=str, input_size=int,
                      domain_min=list, domain_max=list, input_basis=str, input_basis_override=str, fit=(dict, type(None)))
 LEGACY_INPUT_BASIS = 'nikon-rendered-sdr'
-# Host record of a compiled Log look (z8photolut/fit.py writes exactly these).
-FIT_FIELDS = dict(compiler=str, grey=float, smoothness=float, samples=int, iterations=int, seed=int, report=dict)
-REPORT_FIELDS = dict(isp_de00=list, final_de00=list, slope=list, reachable=float, cpxs_min_det=float,
-                     m1_condition=float, m2_condition=float, m1_target_q10=list)
+# Host record of a compiled Log look: exactly the fields its compiler version (z8photolut/fit.py) writes.
+_FIT = dict(compiler=str, grey=float, smoothness=float, samples=int, iterations=int, seed=int, report=dict)
+_REPORT = dict(isp_de00=list, final_de00=list, slope=list, reachable=float, cpxs_min_det=float,
+               m1_condition=float, m2_condition=float, m1_target_q10=list)
+# fit/2 adds the gradient measurements; an ISP-only fit builds no residual, so its reachability is None.
+FIT_RECORDS = {'z8photolut.fit/1': (_FIT, _REPORT),
+               'z8photolut.fit/2': (dict(_FIT, isp_only=bool), dict(_REPORT, banding=list, steepening=float,
+                                                                     reachable=(float, type(None))))}
+REPORT_VECTORS = dict(isp_de00=3, final_de00=3, slope=2, banding=2)
+
+
+def _fit_values(fit):
+    """Whether a fit record's values are ones its compiler can write: options in range, finite measurements."""
+    report = fit['report']
+    finite = lambda v: type(v) in (int, float) and -1e300 < v < 1e300           # noqa: E731  (no NaN, inf, huge int)
+    vectors = all(isinstance(report[k], list) and len(report[k]) == n and all(finite(v) and v >= 0 for v in report[k])
+                  for k, n in REPORT_VECTORS.items() if k in report)
+    return (vectors and 25 <= fit['grey'] <= 6400 and 0 <= fit['smoothness'] <= 100
+            and 500 <= fit['samples'] <= 200000 and 1 <= fit['iterations'] <= 1000 and fit['seed'] >= 0
+            and ('isp_only' not in fit or fit['isp_only'] == (report['reachable'] is None))
+            and len(report['m1_target_q10']) == 9
+            and all(type(v) is int and -2**31 <= v < 2**31 for v in report['m1_target_q10'])
+            and (report['reachable'] is None or finite(report['reachable']) and 0 <= report['reachable'] <= 1)
+            and finite(report['cpxs_min_det']) and finite(report.get('steepening', 0.0))
+            and all(finite(report[k]) and report[k] >= 1 for k in ('m1_condition', 'm2_condition')))
 
 
 def _fields(record, fields, what):
@@ -496,8 +517,14 @@ def source_index(raw, count, version=SOURCE_VERSION):
             known = info['input_basis'] in BY_KEY
             log = known and BY_KEY[info['input_basis']].log
             if log:
-                _fields(info['fit'], FIT_FIELDS, f'Library source record {number} fit')
-                _fields(info['fit']['report'], REPORT_FIELDS, f'Library source record {number} fit report')
+                compiler = info['fit'].get('compiler') if isinstance(info['fit'], dict) else None
+                record = FIT_RECORDS.get(compiler) if isinstance(compiler, str) else None
+                if record is None:
+                    raise ValueError(f'Library source record {number} fit is not from a known compiler')
+                _fields(info['fit'], record[0], f'Library source record {number} fit')
+                _fields(info['fit']['report'], record[1], f'Library source record {number} fit report')
+                if not _fit_values(info['fit']):
+                    raise ValueError(f'Library source record {number} fit has values out of range')
             if not known or (info['fit'] is not None) != log or (log and info['input_basis_override']):
                 raise ValueError(f'Library source record {number} has an invalid basis or fit')
         elif info['input_basis'] != LEGACY_INPUT_BASIS:
@@ -539,6 +566,9 @@ def decode(raw, *, deep=False):
                     info['source_name'], info['title'], info['input_size'], tuple(info['domain_min']),
                     tuple(info['domain_max']), info['input_basis_override'], entry['basis'], entry['isp'],
                     info.get('fit'))
+        if look.fit and look.fit.get('isp_only') and not look.identity:
+            raise ValueError(f'{entry["name"]!r} was compiled ISP only, but its residual is not the identity '
+                             'grid')
         if deep and look.isp:
             _fit().verify_look(look)
         elif deep:

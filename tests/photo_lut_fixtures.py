@@ -27,14 +27,15 @@ def runtime_bundle(cubes, grid=17, default=0):
     return Library(looks, default).runtime()
 
 
-# Stock factory N-Log M2 row and the identity Cpxs row; the curve is an N-Log-like monotone shape.
+# Stock factory N-Log M2 row and the identity Cpxs row; the curves are N-Log-like monotone shapes.
 NLOG_M2 = [118, 439, -45, -59, -352, 411, 245, -212, -33]
 
 
-def isp_tables(m1=None, curve_power=0.6):
-    """Valid still-develop tables in their firmware formats (no compiler needed)."""
-    curve = [round(32*(128+(1023-128)*(i/228)**curve_power)) for i in range(229)]
-    return dict(rgb=curve*3, nlg=[(g+4) >> 3 for g in curve], m2=list(NLOG_M2),
+def isp_tables(m1=None):
+    """Valid still-develop tables in their firmware formats (no compiler needed): a different curve per
+    RGB channel, as a split-tone look has, and NLG following the green one."""
+    curves = [[round(32*(128+(1023-128)*(i/228)**power)) for i in range(229)] for power in (0.55, 0.6, 0.65)]
+    return dict(rgb=[v for curve in curves for v in curve], nlg=[(g+4) >> 3 for g in curves[1]], m2=list(NLOG_M2),
                 m1=list(m1 or [1024, 0, 0, 0, 1024, 0, 0, 0, 1024]), cpxs=[256, 0, 0, 256, 0, 0]*32)
 
 

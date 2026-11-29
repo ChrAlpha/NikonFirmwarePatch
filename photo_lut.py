@@ -37,7 +37,8 @@ NOTES = ('nikon-sdr looks act on the photo the camera has already rendered: 8-bi
 
 
 def fit_options(a):
-    return {k: v for k, v in dict(grey=a.grey, smoothness=a.smoothness).items() if v is not None}
+    options = {k: v for k, v in dict(grey=a.grey, smoothness=a.smoothness).items() if v is not None}
+    return dict(options, isp_only=True) if a.isp_only else options
 
 
 def load_cube(path, a, name=None):
@@ -159,6 +160,8 @@ def parser():
         c.add_argument('--grey', type=float, help='Log looks: curve units of scene 18%% grey (default 400, the stock '
                        'N-Log 0.18 point); raise to render brighter')
         c.add_argument('--smoothness', type=float, help='Log looks: Cpxs inter-node smoothness weight (default 3)')
+        c.add_argument('--isp-only', action='store_true', help='Log looks: no residual grid; the camera renders the '
+                       'look with the fitted tables alone and skips the CPU pass')
     c = actions.add_parser('create', help='Create a new library, empty or from up to 8 .cube files')
     c.add_argument('library', type=Path);c.add_argument('--lut', action='append', type=Path,
                                                         help='Add a .cube named by its TITLE (use add --name to choose)')

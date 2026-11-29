@@ -1,5 +1,6 @@
 """Portable photo LUT library: identity, editing, export, malformed input and CLI contracts."""
 import ctypes as C
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import zlib
 
 from z8photolut import library as lib
 from z8photolut.cube import parse, runtime_cube
-from photo_lut_fixtures import isp_look, isp_tables
+from photo_lut_fixtures import FIT_RECORD, isp_look, isp_tables
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -243,6 +244,47 @@ class DecodeTests(unittest.TestCase):
             with self.subTest(case=i), self.assertRaises(ValueError):
                 lib.decode(raw)
 
+    def test_malformed_fit_records_fail_with_value_errors(self):
+        # A fit record has exactly the fields of the compiler version it names, with values it can write.
+        self.raw = lib.Library((isp_look('Log'),)).encode()
+        self.size = lib.validate_runtime(self.raw)['bytes']
+        self.assertEqual(lib.decode(self.raw).looks[0].fit['compiler'], 'z8photolut.fit/1')
+
+        def fit(**changes):
+            return lambda i: i['looks'][0]['fit'].update(changes)
+
+        def report(**changes):
+            return lambda i: i['looks'][0]['fit']['report'].update(changes)
+        current = dict(compiler='z8photolut.fit/2', isp_only=False,
+                       report=dict(FIT_RECORD['report'], banding=[1.0, 1.0], steepening=0.1))
+        mutations = [
+            fit(compiler=['z8photolut.fit/1']), fit(compiler='z8photolut.fit/9'), fit(compiler='z8photolut.fit/2'),
+            report(banding=[1.0, 1.0]), fit(**dict(current, isp_only=1)),
+            lambda i: i['looks'][0].update(fit='z8photolut.fit/1'),
+            report(isp_de00=[]), report(final_de00=[[0.5], 1.0, 2.0]), report(slope=[1.0, float('nan')]),
+            fit(**dict(current, report=dict(current['report'], banding=[float('nan')]*2))),
+            report(m1_condition=-1.0), report(reachable=42.0), report(cpxs_min_det=float('inf')),
+            report(m1_target_q10=[1024]*8), report(m1_target_q10=[1024.0]*9), fit(grey=1.0), fit(samples=0),
+            fit(**dict(current, report=dict(current['report'], steepening=float('nan')))),
+            fit(**dict(current, report=dict(current['report'], reachable=None))), report(reachable=None),
+            fit(**dict(current, isp_only=True)), report(slope=[10**309, 2.0]), fit(seed=-1),
+        ]
+        for i, mutate in enumerate(mutations):
+            with self.subTest(case=i), self.assertRaisesRegex(ValueError, 'fit'):
+                lib.decode(self.with_index(mutate))
+        # The same edits that a compiler could write pass the record checks (and fail only as non-canonical).
+        for record in (current, dict(current, isp_only=True, report=dict(current['report'], reachable=None))):
+            with self.assertRaisesRegex(ValueError, 'canonical'):
+                lib.decode(self.with_index(fit(**record)))
+
+    def test_an_isp_only_record_needs_the_identity_residual(self):
+        record = dict(FIT_RECORD, compiler='z8photolut.fit/2', isp_only=True,
+                      report=dict(FIT_RECORD['report'], banding=[1.0, 1.0], steepening=0.1, reachable=None))
+        self.assertEqual(lib.decode(lib.Library((replace(isp_look('Log'), fit=record),)).encode()).looks[0].fit,
+                         record)
+        with self.assertRaisesRegex(ValueError, 'ISP only'):
+            lib.decode(lib.Library((replace(isp_look('Log', residual=SWAP), fit=record),)).encode())
+
     def test_runtime_changes_are_caught_without_rederiving_sources(self):
         raw = bytearray(self.raw)
         at = struct.unpack_from('<I', raw, 64)[0]+7
@@ -350,7 +392,9 @@ class NativeParityTests(unittest.TestCase):
             at, code = next((a, c) for n, a, _, c in lib.ISP_TABLES if n == name)
             return lambda r: struct.pack_into('<'+code, r, span+at+2*index, value)
         cases = {
-            'curve decreases': table('rgb', 229+100, 0),
+            'red curve decreases': table('rgb', 100, 0),
+            'green curve decreases': table('rgb', 229+100, 0),
+            'blue curve decreases': table('rgb', 2*229+100, 0),
             'curve above the 10-bit ceiling': table('rgb', 3*229-1, 32737),
             'NLG off the green curve': table('nlg', 5, 1),
             'ISP padding': lambda r: r.__setitem__(slice(span+0x55e, span+0x55f), b'\1'),
