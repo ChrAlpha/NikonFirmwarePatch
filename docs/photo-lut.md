@@ -69,20 +69,22 @@ python photo_lut.py library add looks.bin teal.cube --basis arri-logc3 --grid 65
 - **dE00 p50/p95/p99，仅 ISP**：只用拟合参数表、不加残差时的 JPEG；
 - **dE00 p50/p95/p99，ISP + 残差**：最终 JPEG 路径，经过 8 位 Y'CbCr 和相机的整数运算；
 - **残差斜率 p50/p99**：照片实际落入区域中，残差输出变化与 8 位输入变化之比（1 = 恒等；越大越可能出现色带）；
-- 可达网格节点比例、Cpxs 节点最小行列式、M1/M2 条件数。
+- **渐变最大台阶（仅 ISP / 加残差）**：平滑渐变（按档和按整数曲线单位取样的中性灰阶、天空、肤色、高饱和色相环）上，8 位输入每变一级时输出的最大 dE00 跳变；仅 ISP 时就是相机自身的 8 位台阶；
+- **参数表比风格陡出的最大值**：同一组渐变上，相邻样本之间参数表输出（8 位交接之前）的 dE00 跳变超出风格自身跳变的最大量；
+- 可达网格节点比例（`--isp-only` 时不构建残差，不测量）、Cpxs 色相环色度映射的最小行列式（逐段精确计算，大于 0 即不折叠颜色）、M1/M2 条件数。
 
-误差在 15,000 个留出的场景颜色上测量（灰点附近 −7…+3.5 EV、自然饱和度、BT.2020 色相），参照为对场景精确 Log 编码后应用该 LUT 的结果。编译器在相机的 229 节点曲线网格上拟合有界单调曲线，保持色相环可逆（行列式下限、节点间平滑 `--smoothness`，默认 3）并控制矩阵条件数；**先把各表量化到固件整数格式**，再在每个网格节点对量化后的模型求逆，得到残差。残差若不能改善 JPEG，就改为恒等网格，相机会跳过它。
+误差在 15,000 个留出的场景颜色上测量（灰点附近 −7…+3.5 EV、自然饱和度、BT.2020 色相），参照为对场景精确 Log 编码后应用该 LUT 的结果。编译器在相机的 229 节点曲线网格上为 R、G、B 各拟合一条有界单调曲线（只在风格需要分通道色调时才彼此分开：通道增益与 M2 的列几乎可以互换，为此加有通道差惩罚），保持色相环可逆（行列式下限、节点间平滑 `--smoothness`，默认 3）并控制矩阵条件数；**先把各表量化到固件整数格式**，量化后的表须满足硬性限制（色相环色度映射处处不折叠且只绕灰轴一圈、矩阵条件良好、任何平滑渐变上相邻样本间都不比风格自身陡出 1 dE00 以上），否则拒绝编译；再在每个网格节点对量化后的模型求逆，得到残差。只有当残差在独立的验证样本上（经相机 8 位 JPEG 路径）同时降低 dE00 p50、p95、p99，且不让任何平滑渐变的最大台阶比仅 ISP 时高出 1 dE00 以上，才保留残差；否则或使用 `--isp-only` 时改为恒等网格，相机跳过 CPU 处理。
 
-两个真实 cube 的实测结果（33 点残差；括号内为 65 点）：
+两个真实 cube 的实测结果（33 点或 65 点残差网格结果相同）：
 
-| Cube（基准） | 仅 ISP p50/p95/p99 | ISP + 残差 p50/p95/p99 | 残差斜率 p50/p99 |
+| Cube（基准） | 仅 ISP p50/p95/p99 | 渐变最大台阶 | 残差 |
 |---|---|---|---|
-| 富士 F-Log2 C → Provia（`f-log2/f-gamut-c`） | 1.09 / 3.08 / 4.88 | 0.39 / 1.55 / 3.79（0.34 / 1.42 / 3.25） | 1.14 / 1.63 |
-| ARRI LogC3 → Film Teal & Orange（`arri-logc3/awg3`） | 1.29 / 5.04 / 8.52 | 0.34 / 2.00 / 4.74（0.31 / 1.87 / 4.63） | 1.18 / 2.65 |
+| 富士 F-Log2 C → Provia（`f-log2/f-gamut-c`） | 1.11 / 3.07 / 4.77 | 1.80 | 不保留（33 点候选）：可降到 0.41 / 1.50 / 3.23，但最大台阶升到 3.66 |
+| ARRI LogC3 → Film Teal & Orange（`arri-logc3/awg3`） | 0.80 / 3.14 / 4.67 | 1.80 | 不保留（33 点候选）：p99 变差，最大台阶升到 4.00 |
 
-仅 8 位 Y'CbCr 交接本身就带来约 0.2 dE00 的中位误差；其余尾部来自被拟合环节折叠或截断的颜色，任何残差都无法再把它们分开。
+两个风格的 JPEG 都只由参数表生成，相机不经过 CPU。Teal & Orange 阴影偏青、高光偏暖，中性色上的这种分色只能由分通道曲线表达：三条曲线相同时，仅 ISP 为 1.29 / 5.04 / 8.53。仅 8 位 Y'CbCr 交接本身就带来约 0.2 dE00 的中位误差；其余尾部来自被拟合环节折叠或截断的颜色，任何残差都无法再把它们分开。
 
-**相机如何使用参数表。** M1 基础矩阵由相机与机身自身的矩阵和增益合成，方式与 Log 视频模式完全相同；编译器由本项目 Log 功能已校准的 S-Log3 基础矩阵推导（M1 输入 → S-Gamut3.Cine，再 S-Gamut3.Cine → 风格色域），因此每台机身使用自己的校准。18% 灰放在原厂 N-Log 曲线编码 0.18 的位置（`--grey 400` 曲线单位，也是 S-Log3 校准点）；数值越大画面越亮。三条 RGB 曲线相同。
+**相机如何使用参数表。** M1 基础矩阵由相机与机身自身的矩阵和增益合成，方式与 Log 视频模式完全相同；编译器由本项目 Log 功能已校准的 S-Log3 基础矩阵推导（M1 输入 → S-Gamut3.Cine，再 S-Gamut3.Cine → 风格色域），因此每台机身使用自己的校准。18% 灰放在原厂 N-Log 曲线编码 0.18 的位置（`--grey 400` 曲线单位，也是 S-Log3 校准点）；数值越大画面越亮。照片显影把三条 RGB 曲线分别复制到相机的三个 R2yLut1 通道（原厂 N-Log 的三条曲线相同），NLG 跟随绿色曲线。
 
 **哪些改变，哪些不变。**
 
@@ -160,7 +162,7 @@ Z8_PHOTO_LUT_ROM=z8-main-payload.bi python -B -m unittest discover -s tests -p '
 
 ### 验证范围
 
-宿主测试覆盖库格式、编辑、导出、错误输入、输入基准规则、编译器（固件整数格式、先量化后求逆、相机运算核）和与相机校验代码的一致性；自动恢复、延迟读取时的选择合并、菜单库默认值、拍摄锁定、照片显影与实时取景构建包装、两个参数表通道（含同时显影）、取景模式判断、选择开关恢复、颜色链钩子（含回退到 Log 色彩组钩子的路径）、照片菜单刷新、仅 SDR 色调的门控、残差 JPEG 与取景路径和 XMP 写入由实际编译的固件代码在 Unicorn 中执行（文件系统和 XMP 合成器为桩）。原厂设置代码测试还在模拟 NOR 上执行第 16 节读写、模式 4 恢复及默认值，覆盖中断写入和原厂前缀保留。QEMU 模拟器另行运行原厂菜单、存储卡、带显影和取景构建追踪的 Log 风格拍摄、录像模式，以及新增裁切区域和 HLG 色调下的取景；裁切区域和 SDR HEIF 的拍摄未能在模拟器中完成。实机菜单显示、存储卡读取、色彩、速度及 Lightroom/NX Studio 的显示均未验证。
+宿主测试覆盖库格式、编辑、导出、错误输入、输入基准规则、编译器（固件整数格式、每通道一条曲线、解析雅可比、硬性限制、先量化后求逆、残差的精度与渐变门槛、相机运算核）和与相机校验代码的一致性；自动恢复、延迟读取时的选择合并、菜单库默认值、拍摄锁定、照片显影与实时取景构建包装、两个参数表通道（含同时显影）、取景模式判断、选择开关恢复、颜色链钩子（含回退到 Log 色彩组钩子的路径）、照片菜单刷新、仅 SDR 色调的门控、残差 JPEG 与取景路径和 XMP 写入由实际编译的固件代码在 Unicorn 中执行（文件系统和 XMP 合成器为桩）。原厂设置代码测试还在模拟 NOR 上执行第 16 节读写、模式 4 恢复及默认值，覆盖中断写入和原厂前缀保留；原厂曲线构建、MIPU 参数设置和 R2yLut1 写入代码证明风格的三条曲线各自进入自己的通道。QEMU 模拟器另行运行原厂菜单、存储卡、带显影和取景构建追踪的 Log 风格拍摄、录像模式，以及新增裁切区域和 HLG 色调下的取景；裁切区域和 SDR HEIF 的拍摄未能在模拟器中完成。实机菜单显示、存储卡读取、色彩、速度及 Lightroom/NX Studio 的显示均未验证。
 
 ## English
 
@@ -227,20 +229,22 @@ Compiling takes about a minute and prints a **fit report**, also kept in the lib
 - **dE00 p50/p95/p99, ISP only**: the fitted tables alone, as the JPEG would be without the residual;
 - **dE00 p50/p95/p99, ISP + residual**: the final JPEG path, through 8-bit Y'CbCr and the camera's integer kernel;
 - **residual slope p50/p99**: residual output steps per 8-bit input step where photos land (1 = identity; higher values risk banding);
-- reachable grid nodes, the smallest Cpxs node determinant and the M1/M2 condition numbers.
+- **largest gradient step, ISP only / with residual**: on smooth gradients (neutral wedges in stops and in whole curve units, sky, skin, saturated hue sweep), the largest dE00 jump of the output for one 8-bit input step; ISP only, this is the camera's own 8-bit step;
+- **tables steeper than the look, at most**: on the same gradients, the largest dE00 by which the tables' output (before the 8-bit hand-off) steps between neighbouring samples beyond the look's own step;
+- reachable grid nodes (not measured with `--isp-only`, which builds no residual), the smallest determinant of the Cpxs hue ring's chroma map (exact, segment by segment; above 0: it folds no colours) and the M1/M2 condition numbers.
 
-Errors are measured on 15,000 held-out scene colours (−7…+3.5 EV around grey, natural saturation, BT.2020 hues) against the LUT applied to the exact Log encoding of the scene. The compiler fits on the camera's 229-node curve grid with a bounded monotone curve, keeps the hue ring invertible (determinant floor, inter-node smoothness `--smoothness`, default 3) and the matrices well conditioned, **quantises every table to its firmware integer format first**, then builds the residual by inverting the quantised model at each grid node. If the residual would not improve the JPEG it becomes the identity grid, which the camera skips.
+Errors are measured on 15,000 held-out scene colours (−7…+3.5 EV around grey, natural saturation, BT.2020 hues) against the LUT applied to the exact Log encoding of the scene. The compiler fits one bounded monotone curve each for R, G and B on the camera's 229-node curve grid (they part only where the look needs a per-channel tone: per-channel gains are nearly interchangeable with M2's columns, so a channel-spread penalty applies), keeps the hue ring invertible (determinant floor, inter-node smoothness `--smoothness`, default 3) and the matrices well conditioned, and **quantises every table to its firmware integer format first**; the quantised tables must then hold hard limits (the hue ring's chroma map folds nowhere and turns around grey exactly once, the matrices are well conditioned, and no smooth gradient steps between neighbouring samples more than 1 dE00 beyond the look's own step) or the look is refused. It then builds the residual by inverting the quantised model at each grid node. The residual is kept only if, on separate validation samples through the camera's 8-bit JPEG path, it lowers dE00 p50, p95 and p99 and raises no smooth gradient's largest step more than 1 dE00 above the ISP fit's own; otherwise, or with `--isp-only`, it becomes the identity grid, which the camera skips.
 
-Measured on two real cubes (33-point residual; with 65 points in parentheses):
+Measured on two real cubes (the same with a 33- or 65-point residual grid):
 
-| Cube (basis) | ISP only p50/p95/p99 | ISP + residual p50/p95/p99 | Residual slope p50/p99 |
+| Cube (basis) | ISP only p50/p95/p99 | Largest gradient step | Residual |
 |---|---|---|---|
-| Fujifilm F-Log2 C → Provia (`f-log2/f-gamut-c`) | 1.09 / 3.08 / 4.88 | 0.39 / 1.55 / 3.79 (0.34 / 1.42 / 3.25) | 1.14 / 1.63 |
-| ARRI LogC3 → Film Teal & Orange (`arri-logc3/awg3`) | 1.29 / 5.04 / 8.52 | 0.34 / 2.00 / 4.74 (0.31 / 1.87 / 4.63) | 1.18 / 2.65 |
+| Fujifilm F-Log2 C → Provia (`f-log2/f-gamut-c`) | 1.11 / 3.07 / 4.77 | 1.80 | not kept (33-point candidate): 0.41 / 1.50 / 3.23, but its largest step is 3.66 |
+| ARRI LogC3 → Film Teal & Orange (`arri-logc3/awg3`) | 0.80 / 3.14 / 4.67 | 1.80 | not kept (33-point candidate): worse p99, largest step 4.00 |
 
-The 8-bit Y'CbCr hand-off alone costs about 0.2 dE00 at the median; the remaining tail comes from colours the fitted stages fold or clip, which no residual can separate again.
+Both looks' JPEGs come from the tables alone and skip the CPU. Teal & Orange tints neutrals (teal shadows, warm highlights), which only per-channel curves express: with three identical curves its ISP only error is 1.29 / 5.04 / 8.53. The 8-bit Y'CbCr hand-off alone costs about 0.2 dE00 at the median; the remaining tail comes from colours the fitted stages fold or clip, which no residual can separate again.
 
-**How the camera uses the tables.** The M1 base is composed by the camera with its own body matrix and gain exactly as the Log video modes compose theirs; the compiler derives it from the calibrated S-Log3 base of this project's Log feature (M1 input → S-Gamut3.Cine, then S-Gamut3.Cine → the look's gamut), so each body applies its own calibration. 18 % grey is placed where the stock N-Log curve encodes 0.18 (`--grey 400` curve units, also the S-Log3 calibration point); a larger value renders brighter. All three RGB curves are identical.
+**How the camera uses the tables.** The M1 base is composed by the camera with its own body matrix and gain exactly as the Log video modes compose theirs; the compiler derives it from the calibrated S-Log3 base of this project's Log feature (M1 input → S-Gamut3.Cine, then S-Gamut3.Cine → the look's gamut), so each body applies its own calibration. 18 % grey is placed where the stock N-Log curve encodes 0.18 (`--grey 400` curve units, also the S-Log3 calibration point); a larger value renders brighter. The still develop copies the three RGB curves to the camera's three R2yLut1 channels (stock N-Log stores three identical ones), and NLG follows the green curve.
 
 **What changes and what does not.**
 
@@ -318,4 +322,4 @@ Without `Z8_PHOTO_LUT_ROM` only host tests run; `Z8_PHOTO_LUT_SAMPLE_JPEG` may n
 
 ### Evidence
 
-Original-ROM settings tests additionally execute section-16 read/write, mode-4 restore and defaults over modelled NOR, including interrupted writes and stock-prefix preservation. Host tests cover the library format, editing, exports, malformed input, input-basis rules, the compiler (firmware integer formats, quantise-then-invert, the camera kernel) and parity with the camera's validator; automatic restore, pending-change merges, bank defaults, capture latching, the still-develop and live-view build wrappers, both provider lanes (including simultaneous builds), the live-view mode gate, the SDR-tone gate, selector restore, the colour-chain hooks (including their fallback to the Log colour group's hooks), the photo menu refresh, the residual JPEG and live-view paths and XMP insertion run the actual compiled firmware code in Unicorn with stubbed file system and XMP composer. The QEMU emulator separately runs the original menus, card, a Log-look capture with traced still-develop and live-view builds, movie mode, and live view in the added crops and the HLG tone; crop and SDR HEIF captures could not be completed in the emulator. Physical menu drawing, card reads, colour, speed and Lightroom/NX Studio display are not verified.
+Original-ROM settings tests additionally execute section-16 read/write, mode-4 restore and defaults over modelled NOR, including interrupted writes and stock-prefix preservation; the original curve build, MIPU parameter setup and R2yLut1 writes show each of a look's three curves reaching its own channel. Host tests cover the library format, editing, exports, malformed input, input-basis rules, the compiler (firmware integer formats, a curve per channel, the analytic Jacobian, hard limits, quantise-then-invert, the residual's accuracy and gradient gate, the camera kernel) and parity with the camera's validator; automatic restore, pending-change merges, bank defaults, capture latching, the still-develop and live-view build wrappers, both provider lanes (including simultaneous builds), the live-view mode gate, the SDR-tone gate, selector restore, the colour-chain hooks (including their fallback to the Log colour group's hooks), the photo menu refresh, the residual JPEG and live-view paths and XMP insertion run the actual compiled firmware code in Unicorn with stubbed file system and XMP composer. The QEMU emulator separately runs the original menus, card, a Log-look capture with traced still-develop and live-view builds, movie mode, and live view in the added crops and the HLG tone; crop and SDR HEIF captures could not be completed in the emulator. Physical menu drawing, card reads, colour, speed and Lightroom/NX Studio display are not verified.
