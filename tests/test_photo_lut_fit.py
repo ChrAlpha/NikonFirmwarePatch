@@ -309,7 +309,7 @@ class CompilerTests(unittest.TestCase):
 
 @unittest.skipIf(fit is None, 'numpy, scipy and colour-science are needed to compile Log looks')
 class ToolkitTests(unittest.TestCase):
-    def test_the_released_files_compile_log_looks(self):
+    def test_the_released_files_compile_and_check_log_looks(self):
         # Exactly the toolkit ZIP's files: everything the compiler and the camera check read must ship.
         sys.path.insert(0, str(ROOT))
         from tools.check_release import SOURCE_FILES
@@ -317,7 +317,8 @@ class ToolkitTests(unittest.TestCase):
             for name in SOURCE_FILES:
                 (Path(folder)/name).parent.mkdir(parents=True, exist_ok=True)
                 (Path(folder)/name).write_bytes((ROOT/name).read_bytes())
-            for command in (['-c', 'import z8photolut.fit'], ['photo_lut.py', 'library', 'add', '--help']):
+            for command in (['-c', 'import z8photolut.fit'], ['tools/check_photo_lut_log.py', '--help'],
+                            ['photo_lut.py', 'library', 'add', '--help']):
                 run = subprocess.run([sys.executable, '-B', *command], cwd=folder, capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stderr)
 
