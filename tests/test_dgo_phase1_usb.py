@@ -40,7 +40,8 @@ def sandbox(**fields):
         values += list(t[name]) if n > 1 else [t[name]]
     raw = bytearray(host.LAYOUT['vol38_offset'])
     raw[:16] = host.SANDBOX_MAGIC + struct.pack('<II', 1, host.LAYOUT['vol38_offset'])
-    raw[16:16 + host.CTRL.size] = host.pack_ctrl(host.stage0())
+    at = host.LAYOUT['ctrl_offset']
+    raw[at:at + host.CTRL.size] = host.pack_ctrl(host.stage0())
     host.TELEMETRY.pack_into(raw, host.LAYOUT['telemetry_offset'], *values)
     return bytes(raw)
 
