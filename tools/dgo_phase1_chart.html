@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- DGO Phase 1 target: grey wedge in 2/3 EV steps, primaries, registration corners and a sweeping
+     bar whose column per sensor row dates each stream's exposure. Serve on localhost:8765, full screen. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DGO Phase 1 target</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const STEPS = 16;                 // 2/3 EV apart: 10 EV from the white step down
+const GAMMA = 2.2;                // sRGB-ish display: code = luminance^(1/2.2)
+const SWEEP_SECONDS = 0.5;        // bar crosses the band twice a second
+
+function code(lum) { return Math.round(255 * Math.pow(lum, 1 / GAMMA)); }
+function grey(v) { return `rgb(${v},${v},${v})`; }
+
+function draw(t) {
+  const w = canvas.width = window.innerWidth * devicePixelRatio;
+  const h = canvas.height = window.innerHeight * devicePixelRatio;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  const m = Math.round(Math.min(w, h) * 0.04);
+  ctx.fillStyle = '#fff';
+  for (const [x, y] of [[0, 0], [w - m, 0], [0, h - m], [w - m, h - m]]) ctx.fillRect(x, y, m, m);
+
+  const top = m * 2, wedgeH = Math.round(h * 0.34), cell = (w - 4 * m) / STEPS;
+  for (let i = 0; i < STEPS; i++) {
+    ctx.fillStyle = grey(code(Math.pow(2, -i * 2 / 3)));
+    ctx.fillRect(2 * m + i * cell + 2, top, cell - 4, wedgeH);
+  }
+
+  const rowY = top + wedgeH + m, rowH = Math.round(h * 0.18), pw = (w - 4 * m) / 8;
+  const patches = ['#ff0000', '#00ff00', '#0000ff', '#ffffff',
+                   `rgb(${code(.18)},0,0)`, `rgb(0,${code(.18)},0)`, `rgb(0,0,${code(.18)})`, grey(code(.18))];
+  patches.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(2 * m + i * pw + 2, rowY, pw - 4, rowH); });
+
+  const bandY = rowY + rowH + m, bandH = h - bandY - 2 * m, barW = Math.max(4, Math.round(w / 200));
+  const phase = (t / 1000 / SWEEP_SECONDS) % 1;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(2 * m + phase * (w - 4 * m - barW), bandY, barW, bandH);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
