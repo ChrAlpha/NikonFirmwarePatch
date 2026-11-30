@@ -34,6 +34,9 @@ void *memset(void *destination,int value,size_t bytes)
     return destination;
 }
 
+static uint8_t read8(uint64_t p) { return *(volatile const uint8_t *)(uintptr_t)p; }
+static void write8(uint64_t p,uint8_t v) { *(volatile uint8_t *)(uintptr_t)p=v; }
+static void write16u(uint64_t p,uint16_t v) { write8(p,(uint8_t)v);write8(p+1,(uint8_t)(v>>8)); }
 static uint16_t read16(uint64_t p) { return *(volatile const uint16_t *)(uintptr_t)p; }
 static uint32_t read32(uint64_t p) { return *(volatile const uint32_t *)(uintptr_t)p; }
 static uint64_t read64(uint64_t p) { return *(volatile const uint64_t *)(uintptr_t)p; }
@@ -1342,11 +1345,301 @@ static int lane_serves(unsigned lane,const uint8_t id[32],uint32_t settled)
     return 0;
 }
 
+/* Native N-Log (Picture Control 0x8001, 0x410550d4 -> 0x41128e84 -> 0x411141f8)
+ * neutralizes every Picture Control, Active D-Lighting and colour-space control
+ * to Style 0: raw PC header S+0x0c=0x8001 with S+0x10..0x47=0x80, zero Flexible
+ * Color span S+0x48..0x73 (0x41055728 clears it for every code but 0x20), zero ADL span
+ * (preserving raw ISO code S+0x90, while keeping High-ISO NR / exposure shift
+ * S+0xb8 and live sensor byte S+0xd9 intact), sRGB S+0xd0=0, zero SDR pedestal
+ * S+0xf6=0 and S+0xfc=0 (0x4418ecda/0x4418ecec row 1), verbatim Cpxs via
+ * S+0x110=1, zero YccOffset via S+0x116=1, neutral saturation 12 / brightness 6
+ * / mono 16, zero contrast / highlight-shadow / custom curves, and neutral
+ * sharpening/clarity {12, 20, 20} (where 20 = 0x14 is unity local-contrast gain
+ * at 0x4112be9c). Save the native fields before Pass 2 and restore them
+ * verbatim on return so EXIF, MakerNote and NEF see only native state. */
+static uint8_t nlog_iso_index(unsigned lane,uint64_t settings)
+{
+    /* C3.11 0x4112a420..0x4112a650 under 0x8001 N-Log (contrast=0, bright=6,
+     * sat=12, clarity=20, adl=0): S[0xea] + WB gain shift (0x4418f876/f880 from
+     * S+0x00..0x03) + still extended ISO shift (0x4418f886 from S+0xde when
+     * S+0xe0 != 0) + exposure/NR shift (0x4418f997[12][0x4418f893[f8][6]],
+     * where raw+0xf8 from 0x4105367c/0x41054bfc is stored at S+0xb8 by
+     * 0x41114318 independently of ADL). */
+    static const uint16_t wb_thr[5]={1065u,1195u,1342u,1506u,1690u};
+    static const uint8_t f8_shift[20]={0,1,1,1,1,2,2,2,2,3,3,3,3,3,3,5,5,5,5,5};
+    uint16_t wb0=read16(settings+0x00u),wb1=read16(settings+0x02u);
+    uint16_t wb_max=wb0>wb1?wb0:wb1;
+    unsigned wb_s=0u;
+    for(unsigned i=0;i<5u;i++) if(wb_max>=wb_thr[i]) wb_s++;
+    unsigned ext_s=0u;
+    if(lane==Z8_LANE_STILL && read32(settings+0xe0u)!=0u) {
+        int8_t de=(int8_t)read8(settings+0xdeu);
+        if(de>0) ext_s=(unsigned)de<12u?(unsigned)de:12u;
+    }
+    unsigned f8=read8(settings+0xb8u);
+    unsigned idx=(unsigned)read8(settings+0xeau)+wb_s+ext_s+f8_shift[f8<20u?f8:19u];
+    return (uint8_t)(idx<0x6cu?idx:0x6cu);
+}
+
+static void settings_neutralize(unsigned lane,uint64_t settings,volatile Z8DevelopSaved *sv)
+{
+    for(unsigned i=0;i<26u;i++) sv->s_raw_pc[i]=read32(settings+0x0cu+4u*i);
+    for(unsigned i=0;i<12u;i++) sv->s_adl_span[i]=read32(settings+0x88u+4u*i);
+    sv->s_custom_curve=read8(settings+0xc4u);
+    sv->s_color_space_d0=read32(settings+0xd0u);
+    sv->s_custom_rgb_curve=read8(settings+0xd6u);
+    sv->s_tone_pedestal[0]=read16(settings+0xf6u);
+    sv->s_tone_pedestal[1]=read16(settings+0xfcu);
+    for(unsigned i=0;i<15u;i++) sv->s_flags[i]=read8(settings+0x10au+i);
+    sv->s_style=read32(settings+0x11cu);
+    sv->s_style_aux=read32(settings+0x120u);
+    sv->s_auto_amt=read16(settings+0x124u);
+    sv->s_contrast=read16(settings+0x126u);
+    sv->s_sat=read8(settings+0x129u);
+    sv->s_creative_amt=read16(settings+0x12au);
+    for(unsigned i=0;i<3u;i++) sv->s_sharp[i]=read8(settings+0x12cu+i);
+    sv->s_bright=read8(settings+0x12fu);
+    sv->s_mono_sat=read8(settings+0x130u);
+    sv->s_pc_tone[0]=read8(settings+0x131u);
+    sv->s_pc_tone[1]=read8(settings+0x132u);
+    sv->s_iso_idx=read8(settings+0x133u);
+    sv->s_adl_flag=read8(settings+0x134u);
+    sv->s_adl_idx=read8(settings+0x135u);
+
+    uint16_t raw_iso_d2=read16(settings+0x90u);
+    uint8_t iso_idx=nlog_iso_index(lane,settings);
+    *(volatile uint32_t *)(uintptr_t)(settings+0x0cu)=0x8001u;
+    for(unsigned i=1u;i<15u;i++) *(volatile uint32_t *)(uintptr_t)(settings+0x0cu+4u*i)=0x80u;
+    for(unsigned i=15u;i<26u;i++) *(volatile uint32_t *)(uintptr_t)(settings+0x0cu+4u*i)=0u;
+    for(unsigned i=0;i<12u;i++) *(volatile uint32_t *)(uintptr_t)(settings+0x88u+4u*i)=0u;
+    *(volatile uint16_t *)(uintptr_t)(settings+0x90u)=raw_iso_d2;
+    *(volatile uint32_t *)(uintptr_t)(settings+Z8_SETTINGS_TONE)=1u;
+    write8(settings+0xc4u,0u);
+    *(volatile uint32_t *)(uintptr_t)(settings+0xd0u)=0u;
+    write8(settings+0xd6u,0u);
+    *(volatile uint16_t *)(uintptr_t)(settings+0xf6u)=0u;
+    *(volatile uint16_t *)(uintptr_t)(settings+0xfcu)=0u;
+    for(unsigned i=0;i<15u;i++) write8(settings+0x10au+i,(i==6u || i==12u)?1u:0u);
+    *(volatile uint32_t *)(uintptr_t)(settings+0x11cu)=0u;
+    *(volatile uint32_t *)(uintptr_t)(settings+0x120u)=0u;
+    *(volatile uint16_t *)(uintptr_t)(settings+0x124u)=0u;
+    *(volatile uint16_t *)(uintptr_t)(settings+0x126u)=0u;
+    write8(settings+0x129u,12u);
+    *(volatile uint16_t *)(uintptr_t)(settings+0x12au)=0u;
+    write8(settings+0x12cu,12u);
+    write8(settings+0x12du,20u);
+    write8(settings+0x12eu,20u);
+    write8(settings+0x12fu,6u);
+    write8(settings+0x130u,16u);
+    write8(settings+0x131u,0u);
+    write8(settings+0x132u,0u);
+    write8(settings+0x133u,iso_idx);
+    write8(settings+0x134u,0u);
+    write8(settings+0x135u,lane==Z8_LANE_LIVE?0x80u:1u);
+    /* Two still inputs outside the Picture Control span change with it: the
+     * analysis behind them runs differently under Auto (camera ShotInfo).
+     * still_m's 0x41117e80 derives the OUT_M+0x10c..0x113 channel limits from
+     * the AWB analysis's R/B pair S+0x04..0x07 instead of the applied pair
+     * S+0x00..0x03, and reads the subject offsets S+0x15c..0x15f. Pass 2 uses
+     * the applied white balance and no offsets; live_m reads neither. */
+    if(lane==Z8_LANE_STILL) {
+        sv->s_wb_estimate=read32(settings+0x04u);
+        sv->s_subject_offsets=read32(settings+0x15cu);
+        *(volatile uint32_t *)(uintptr_t)(settings+0x04u)=read32(settings);
+        *(volatile uint32_t *)(uintptr_t)(settings+0x15cu)=0u;
+    }
+}
+
+static void develop_m_restore(unsigned lane,uint64_t settings,uint32_t saved_tone,volatile Z8DevelopSaved *sv,uint64_t record)
+{
+    uint64_t context=Z8_DEVELOP->lanes[lane].context;
+    for(unsigned i=0;i<26u;i++) *(volatile uint32_t *)(uintptr_t)(settings+0x0cu+4u*i)=sv->s_raw_pc[i];
+    for(unsigned i=0;i<12u;i++) *(volatile uint32_t *)(uintptr_t)(settings+0x88u+4u*i)=sv->s_adl_span[i];
+    *(volatile uint32_t *)(uintptr_t)(settings+Z8_SETTINGS_TONE)=saved_tone;
+    write8(settings+0xc4u,sv->s_custom_curve);
+    *(volatile uint32_t *)(uintptr_t)(settings+0xd0u)=sv->s_color_space_d0;
+    write8(settings+0xd6u,sv->s_custom_rgb_curve);
+    *(volatile uint16_t *)(uintptr_t)(settings+0xf6u)=sv->s_tone_pedestal[0];
+    *(volatile uint16_t *)(uintptr_t)(settings+0xfcu)=sv->s_tone_pedestal[1];
+    for(unsigned i=0;i<15u;i++) write8(settings+0x10au+i,sv->s_flags[i]);
+    *(volatile uint32_t *)(uintptr_t)(settings+0x11cu)=sv->s_style;
+    *(volatile uint32_t *)(uintptr_t)(settings+0x120u)=sv->s_style_aux;
+    *(volatile uint16_t *)(uintptr_t)(settings+0x124u)=sv->s_auto_amt;
+    *(volatile uint16_t *)(uintptr_t)(settings+0x126u)=sv->s_contrast;
+    write8(settings+0x129u,sv->s_sat);
+    *(volatile uint16_t *)(uintptr_t)(settings+0x12au)=sv->s_creative_amt;
+    for(unsigned i=0;i<3u;i++) write8(settings+0x12cu+i,sv->s_sharp[i]);
+    write8(settings+0x12fu,sv->s_bright);
+    write8(settings+0x130u,sv->s_mono_sat);
+    write8(settings+0x131u,sv->s_pc_tone[0]);
+    write8(settings+0x132u,sv->s_pc_tone[1]);
+    write8(settings+0x133u,sv->s_iso_idx);
+    write8(settings+0x134u,sv->s_adl_flag);
+    write8(settings+0x135u,sv->s_adl_idx);
+    if(lane==Z8_LANE_STILL) {
+        *(volatile uint32_t *)(uintptr_t)(settings+0x04u)=sv->s_wb_estimate;
+        *(volatile uint32_t *)(uintptr_t)(settings+0x15cu)=sv->s_subject_offsets;
+    }
+
+    /* Snapshot the exact 0x86-byte N-Log R produced by Pass 2's 0x411135f4, then
+     * restore the complete 0x86-byte native SDR R captured in Pass 1 (including
+     * all computed ctx_m bytes at R+0x5a..0x85). ctx_m+0x39a..0x3a1 (R+0x7e..0x85)
+     * also returns to Pass 1's values: the next build keeps them when 0x4112bc90
+     * skips its local-contrast weights, so they must hold native history. */
+    if(cpu_span(record,Z8_RECORD_BYTES)) {
+        for(unsigned i=0;i<Z8_RECORD_BYTES;i++) sv->nlog_r[i]=read8(record+i);
+        sv->has_nlog_r=1u;
+        if(sv->has_native_r) {
+            for(unsigned i=0;i<Z8_RECORD_BYTES;i++) write8(record+i,sv->native_r[i]);
+            if(main_span(context,0x3a2u))
+                for(unsigned i=0;i<8u;i++) write8(context+0x39au+i,sv->native_r[0x7eu+i]);
+        }
+    }
+}
+
+static uint8_t curve_nlog_iso(unsigned lane,uint64_t record,volatile const Z8DevelopSaved *sv)
+{
+    /* On a curve-only live frame entered through C3.11 0x40e93724 -> 0x41052d28
+     * whose R differs from native_r, prefer the message's own S (msg+0x98 when
+     * msg+0x1fe0 == record and S[0x133] == R[0x54]). Otherwise preserve the
+     * previous N-Log ISO index or subtract the active PC's additive ISO shift. */
+    if(lane==Z8_LANE_LIVE && sv->curve_msg && record==sv->curve_msg+0x1fe0u) {
+        uint64_t msg_s=sv->curve_msg+0x98u;
+        if(cpu_span(msg_s,Z8_SETTINGS_BYTES) && !(msg_s&3u) && read8(msg_s+0x133u)==sv->r_saved[0x54])
+            return nlog_iso_index(Z8_LANE_LIVE,msg_s);
+    }
+    if(sv->has_native_r && sv->has_nlog_r) {
+        if(sv->r_saved[0x54]==sv->native_r[0x54] && sv->r_saved[0x55]==sv->native_r[0x55])
+            return sv->nlog_r[0x54];
+        int same_pc=1;
+        for(unsigned i=0x3eu;i<0x54u;i++) if(sv->r_saved[i]!=sv->native_r[i]) { same_pc=0;break; }
+        if(same_pc) {
+            int adjusted=(int)sv->r_saved[0x54]-((int)sv->native_r[0x54]-(int)sv->nlog_r[0x54]);
+            if(adjusted<0) adjusted=0;
+            if(adjusted>0x6c) adjusted=0x6c;
+            return (uint8_t)adjusted;
+        }
+    }
+    return sv->r_saved[0x54]<0x6cu?sv->r_saved[0x54]:0x6cu;
+}
+
+/* Neutralize R to native N-Log (0x8001) Style 0 for the duration of a curve
+ * build. Whenever the incoming 0x86-byte R matches Pass 1's native_r by content
+ * (at any address, including copied ring/heap records), use Pass 2's exact
+ * nlog_r verbatim. Otherwise compute the R that Pass 2's 0x411135f4 would pack for
+ * this record (the C3.11 0x8001 representation, with the native history the builder
+ * itself keeps at R+0x7e..0x85):
+ *   R+0x00..0x01               preserved raw ISO code d2 (0x411142ac -> S+0x90)
+ *   R+0x02, +0x05..0x1e,
+ *   R+0x20..0x2d = 0           (0x41113608..0x411137f8: S+0xa0 and Flexible Color S+0x4b..0x73)
+ *   R+0x03..0x04 = 0x80        (0x41113610..0x41113614: neutral S+0x24, S+0x44)
+ *   R+0x30..0x35               sRGB 0, tone=1 N-Log, ADL 0, exposure shift R+0x33 kept, curves 0
+ *   R+0x3e..0x58               Style 0 flags +0x3f=1, sat=12, bright=6, mono=16, nlog_iso
+ *   R+0x5a..0x71 = 0           (0x411157a0/0x4112299c: Auto/Flexible PC weights)
+ *   R+0x72       = 0 still / 4 or 3 live (0x411159a4..0x41115c54: 0x441a094a[S+0xe5] tone 1;
+ *                              live R+0x73..0x74 come solely from S+0xd7,0xe5 and stay native)
+ *   R+0x75..0x77               (0x41121644: nlog_iso%6, nlog_iso/6, ceil(nlog_iso/6))
+ *   R+0x7a..0x7c = {1,8,r7c}   (0x4112ba58/0x4112c168 under 0x8001 S+0x12c..0x12e={12,20,20}:
+ *                              sharpening enable 1, selector 8, and ISO-interpolated
+ *                              sharpening index r7c from 0x442ce174/0x442d16de)
+ *   R+0x7e..0x85               ctx_m+0x39a..0x3a1: {0x400,0,0x400,0} at neutral clarity 20 and no
+ *                              ADL; kept as received when 0x4112bc90 skips them (live S+0xd7 and
+ *                              S+0xd8 both 0: R+0x73 == 2 and R+0x36 == 0), as the build does. */
+static void record_neutralize(unsigned lane,uint64_t record,volatile Z8DevelopSaved *sv)
+{
+    static const uint8_t sharp_knots[19]={0,0,0,0,0,0,0,0,0,6,18,24,30,38,52,58,64,70,70};
+    for(unsigned i=0;i<Z8_RECORD_BYTES;i++) sv->r_saved[i]=read8(record+i);
+    int exact=sv->has_native_r && sv->has_nlog_r;
+    if(exact)
+        for(unsigned i=0;i<Z8_RECORD_BYTES;i++)
+            if(sv->r_saved[i]!=sv->native_r[i]) { exact=0;break; }
+    if(exact) {
+        for(unsigned i=0;i<Z8_RECORD_BYTES;i++) write8(record+i,sv->nlog_r[i]);
+        return;
+    }
+    uint8_t nlog_iso=curve_nlog_iso(lane,record,sv);
+    write8(record+0x02u,0u);
+    write8(record+0x03u,0x80u);
+    write8(record+0x04u,0x80u);
+    for(unsigned i=0x05u;i<0x1fu;i++) write8(record+i,0u);
+    for(unsigned i=0x20u;i<0x2eu;i++) write8(record+i,0u);
+    write8(record+0x30u,0u);
+    write8(record+Z8_RECORD_TONE,1u);
+    write8(record+0x32u,0u);
+    write8(record+0x34u,0u);
+    write8(record+0x35u,0u);
+    write8(record+0x3eu,0u);
+    write8(record+0x3fu,1u);
+    for(unsigned i=0x40u;i<0x47u;i++) write8(record+i,0u);
+    for(unsigned i=0x48u;i<0x4cu;i++) write8(record+i,0u);
+    write8(record+0x4cu,12u);
+    write8(record+0x4du,6u);
+    write8(record+0x4eu,16u);
+    for(unsigned i=0x50u;i<0x54u;i++) write8(record+i,0u);
+    write16u(record+0x54u,nlog_iso);
+    write8(record+0x56u,0u);
+    write8(record+0x57u,lane==Z8_LANE_LIVE?0x80u:1u);
+    write8(record+0x58u,(lane==Z8_LANE_LIVE && sv->r_saved[0x58]==1u)?1u:0u);
+    for(unsigned i=0x5au;i<0x72u;i++) write8(record+i,0u);
+    if(lane==Z8_LANE_LIVE) {
+        uint8_t e5=sv->r_saved[0x73]==2u?(uint8_t)(sv->r_saved[0x74]+1u):sv->r_saved[0x74];
+        write8(record+0x72u,(e5==0u || (e5>=4u && e5<=6u))?4u:3u);
+    } else {
+        write8(record+0x72u,0u);
+        write8(record+0x73u,0u);
+        write8(record+0x74u,sv->r_saved[0x3d]);
+    }
+    unsigned q=nlog_iso/6u,rem=nlog_iso%6u,q1=rem?q+1u:q;
+    unsigned k0=q<18u?q:18u,k1=q1<18u?q1:18u;
+    write8(record+0x75u,(uint8_t)rem);
+    write8(record+0x76u,(uint8_t)q);
+    write8(record+0x77u,(uint8_t)q1);
+    write8(record+0x7au,1u);
+    write8(record+0x7bu,8u);
+    write8(record+0x7cu,(uint8_t)(((6u-rem)*sharp_knots[k0]+rem*sharp_knots[k1]+3u)/6u));
+    if(sv->r_saved[0x73]!=2u || sv->r_saved[0x36]!=0u) {
+        write16u(record+0x7eu,0x0400u);
+        write16u(record+0x80u,0u);
+        write16u(record+0x82u,0x0400u);
+        write16u(record+0x84u,0u);
+    }
+}
+
+static void record_restore(uint64_t record,uint8_t saved_tone,volatile const Z8DevelopSaved *sv)
+{
+    for(unsigned i=0;i<Z8_RECORD_BYTES;i++) write8(record+i,sv->r_saved[i]);
+    write8(record+Z8_RECORD_TONE,saved_tone);
+}
+
+static void curve_force_rebuild_if_changed(unsigned lane,volatile Z8DevelopSaved *sv,uint64_t parameters,
+                                           unsigned next_active,volatile const uint8_t *next_id)
+{
+    if(lane!=Z8_LANE_LIVE) return;
+    unsigned changed=sv->curve_active!=next_active;
+    if(!changed && next_active)
+        for(unsigned i=0;i<32;i++) if(sv->curve_id[i]!=next_id[i]) { changed=1;break; }
+    if(!changed) return;
+    sv->curve_active=(uint8_t)next_active;
+    for(unsigned i=0;i<32;i++) sv->curve_id[i]=next_active?next_id[i]:0u;
+    if(main_span(parameters,Z8_CURVE_PHASE+4u) && !(parameters&3u)) {
+        sv->curve_params=parameters;
+        sv->saved_rebuild=read8(parameters+Z8_CURVE_REBUILD);
+        sv->saved_phase=read32(parameters+Z8_CURVE_PHASE);
+        sv->rebuild_overridden=1u;
+        write8(parameters+Z8_CURVE_REBUILD,1u);
+        *(volatile uint32_t *)(uintptr_t)(parameters+Z8_CURVE_PHASE)=0u;
+    }
+}
+
 static uint32_t develop_m_begin(unsigned lane,uint64_t settings,uint64_t context,int eligible)
 {
     volatile Z8LutState *s=Z8_STATE;
     volatile Z8Develop *d=Z8_DEVELOP;
     volatile Z8DevelopLane *l=&d->lanes[lane];
+    volatile Z8DevelopSaved *sv=&d->saved[lane];
+    sv->has_native_r=0u;
+    sv->has_nlog_r=0u;
+    sv->saved_m_aux=0u;
     if(s->magic!=Z8_STATE_MAGIC || !s->ready) {
         if(l->served_choice) lane_served(l,0,0);
         return 0;
@@ -1358,7 +1651,7 @@ static uint32_t develop_m_begin(unsigned lane,uint64_t settings,uint64_t context
      * build is served: with the HLG tone (S+0xbc = 2) the capture records HLG
      * HEIF and live view is HLG, which an SDR-referred look does not describe.
      * An SDR HEIF capture is SDR here (z8heif f6_dev sets 0 for its build). */
-    int readable=main_span(context,Z8_BUILD_RECORD+8) && cpu_span(settings,Z8_SETTINGS_TONE+4) && !(settings&3);
+    int readable=main_span(context,Z8_BUILD_RECORD+8) && !(context&7) && cpu_span(settings,Z8_SETTINGS_BYTES) && !(settings&3);
     if(!eligible || (readable && read32(settings+Z8_SETTINGS_TONE)!=Z8_TONE_SDR)) {
         lane_served(l,0,0);
         __atomic_fetch_add(&l->ineligible,1,__ATOMIC_RELAXED);
@@ -1384,10 +1677,30 @@ static uint32_t develop_m_begin(unsigned lane,uint64_t settings,uint64_t context
     v->m1=(uintptr_t)copy->m1;v->cpxs=(uintptr_t)copy->cpxs;
     l->settings=settings;l->context=context;
     l->saved_tone=read32(settings+Z8_SETTINGS_TONE);
-    *(volatile uint32_t *)(uintptr_t)(settings+Z8_SETTINGS_TONE)=1;
+    settings_neutralize(lane,settings,sv);
     __atomic_store_n(&v->ctx_m,context,__ATOMIC_RELEASE);
     __atomic_fetch_add(&l->served_m,1,__ATOMIC_RELAXED);
     return 1;
+}
+
+static void develop_m_pass2(unsigned lane,uint64_t aux)
+{
+    /* Entered only from m_build_entry after Pass 1 ran natively and begin()
+     * elected to serve Pass 2: snapshot Pass 1's genuine native R (before Pass
+     * 2 overwrites it) and, on still_m, mask [x2+0x38] to 0 (0x41113ba4: cbz
+     * x20) so Pass 2 leaves Pass 1's native +0x61c MakerNote block intact. */
+    volatile Z8Develop *d=Z8_DEVELOP;
+    volatile Z8DevelopSaved *sv=&d->saved[lane];
+    uint64_t record=read64(d->lanes[lane].context+Z8_BUILD_RECORD);
+    if(cpu_span(record,Z8_RECORD_BYTES)) {
+        for(unsigned i=0;i<Z8_RECORD_BYTES;i++) sv->native_r[i]=read8(record+i);
+        sv->has_native_r=1u;
+    }
+    if(lane==Z8_LANE_STILL && cpu_span(aux,0x40u) && !(aux&7u)) {
+        sv->saved_m_aux=aux;
+        sv->saved_m_dbg=read64(aux+0x38u);
+        *(volatile uint64_t *)(uintptr_t)(aux+0x38u)=0u;
+    }
 }
 
 static void develop_m_end(unsigned lane,uint32_t served)
@@ -1395,32 +1708,40 @@ static void develop_m_end(unsigned lane,uint32_t served)
     if(!served) return;
     volatile Z8Develop *d=Z8_DEVELOP;
     volatile Z8DevelopLane *l=&d->lanes[lane];
+    volatile Z8DevelopSaved *sv=&d->saved[lane];
     __atomic_store_n(&d->provider[lane].ctx_m,0,__ATOMIC_RELEASE);
-    *(volatile uint32_t *)(uintptr_t)(l->settings+Z8_SETTINGS_TONE)=l->saved_tone;
-    /* The build packed S into R; the native byte is that of the native S+0xbc. */
-    uint64_t record=read64(l->context+Z8_BUILD_RECORD);
-    if(cpu_span(record,Z8_RECORD_TONE+1)) *(volatile uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE)=(uint8_t)l->saved_tone;
+    if(sv->saved_m_aux) {
+        *(volatile uint64_t *)(uintptr_t)(sv->saved_m_aux+0x38u)=sv->saved_m_dbg;
+        sv->saved_m_aux=0u;
+    }
+    develop_m_restore(lane,l->settings,l->saved_tone,sv,read64(l->context+Z8_BUILD_RECORD));
 }
 
 /* A curve build follows the lane's last M1/M2 build: served while that build
  * was (eligible: the lane's own condition still holds). */
-static uint32_t develop_curve_begin(unsigned lane,uint64_t record,uint64_t context,int eligible)
+static uint32_t develop_curve_begin(unsigned lane,uint64_t parameters,uint64_t record,uint64_t context,int eligible)
 {
     volatile Z8Develop *d=Z8_DEVELOP;
     volatile Z8DevelopLane *l=&d->lanes[lane];
+    volatile Z8DevelopSaved *sv=&d->saved[lane];
     if(Z8_STATE->magic!=Z8_STATE_MAGIC) return 0;
     __atomic_fetch_add(&l->curve_builds,1,__ATOMIC_RELAXED);
-    if(!l->served_choice || !eligible || !main_span(context,8) || !cpu_span(record,Z8_RECORD_TONE+1)) return 0;
+    if(!l->served_choice || !eligible || !main_span(context,8) || (context&7) || !cpu_span(record,Z8_RECORD_BYTES)) {
+        curve_force_rebuild_if_changed(lane,sv,parameters,0u,0);
+        return 0;
+    }
     /* A curve build may come without its M1/M2 build (live view): it is
      * served only if its own native tone is SDR as well. */
-    if(*(volatile const uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE)!=Z8_TONE_SDR) {
+    if(read8(record+Z8_RECORD_TONE)!=Z8_TONE_SDR) {
         lane_served(l,0,0);
         __atomic_fetch_add(&l->ineligible,1,__ATOMIC_RELAXED);
+        curve_force_rebuild_if_changed(lane,sv,parameters,0u,0);
         return 0;
     }
     l->record=record;
-    l->saved_curve_tone=*(volatile const uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE);
-    *(volatile uint8_t *)(uintptr_t)(record+Z8_RECORD_TONE)=1;
+    l->saved_curve_tone=read8(record+Z8_RECORD_TONE);
+    record_neutralize(lane,record,sv);
+    curve_force_rebuild_if_changed(lane,sv,parameters,1u,l->served_id);
     __atomic_store_n(&d->provider[lane].ctx_c,context,__ATOMIC_RELEASE);
     __atomic_fetch_add(&l->served_curve,1,__ATOMIC_RELAXED);
     return 1;
@@ -1428,65 +1749,139 @@ static uint32_t develop_curve_begin(unsigned lane,uint64_t record,uint64_t conte
 
 static void develop_curve_end(unsigned lane,uint32_t served)
 {
-    if(!served) return;
     volatile Z8Develop *d=Z8_DEVELOP;
     volatile Z8DevelopLane *l=&d->lanes[lane];
+    volatile Z8DevelopSaved *sv=&d->saved[lane];
+    if(sv->rebuild_overridden) {
+        write8(sv->curve_params+Z8_CURVE_REBUILD,sv->saved_rebuild);
+        *(volatile uint32_t *)(uintptr_t)(sv->curve_params+Z8_CURVE_PHASE)=sv->saved_phase;
+        sv->rebuild_overridden=0u;
+    }
+    if(!served) return;
     __atomic_store_n(&d->provider[lane].ctx_c,0,__ATOMIC_RELEASE);
-    *(volatile uint8_t *)(uintptr_t)(l->record+Z8_RECORD_TONE)=(uint8_t)l->saved_curve_tone;
+    record_restore(l->record,(uint8_t)l->saved_curve_tone,sv);
 }
 
 /* Still develop: one M1/M2 then one curve build per capture, on the develop
  * task. Its curve build uses the look and tables of its M1/M2 build. */
 uint32_t z8_photo_lut_still_m_begin(uint64_t parameters)
-{ return develop_m_begin(Z8_LANE_STILL,read64(parameters+0x20),read64(parameters+0x30),1); }
+{
+    if(!main_span(parameters,0x38u) || (parameters&7u)) return 0;
+    return develop_m_begin(Z8_LANE_STILL,read64(parameters+0x20),read64(parameters+0x30),1);
+}
+void z8_photo_lut_still_m_pass2(uint64_t aux) { develop_m_pass2(Z8_LANE_STILL,aux); }
 void z8_photo_lut_still_m_end(uint64_t parameters,uint32_t served)
 { (void)parameters;develop_m_end(Z8_LANE_STILL,served); }
 uint32_t z8_photo_lut_still_curve_begin(uint64_t parameters)
-{ return develop_curve_begin(Z8_LANE_STILL,read64(parameters+8),read64(parameters+0x30),1); }
+{
+    if(!main_span(parameters,0x38u) || (parameters&7u)) return 0;
+    uint32_t served=develop_curve_begin(Z8_LANE_STILL,parameters,read64(parameters+8),read64(parameters+0x30),1);
+    /* parameters+0x10 (msg+0x14e8) holds the S pre-builder's 2x17 offsets
+     * made from the subject offsets that Pass 2 clears in S; 0x4111a160
+     * copies them into OUT_C+0x20..0xe7. A served build reads zeros. */
+    if(served) {
+        volatile Z8Develop *d=Z8_DEVELOP;
+        d->saved[Z8_LANE_STILL].curve_offsets=read64(parameters+0x10u);
+        *(volatile uint64_t *)(uintptr_t)(parameters+0x10u)=(uintptr_t)d->zero_curve_offsets;
+    }
+    return served;
+}
 void z8_photo_lut_still_curve_end(uint64_t parameters,uint32_t served)
-{ (void)parameters;develop_curve_end(Z8_LANE_STILL,served); }
+{
+    if(served) *(volatile uint64_t *)(uintptr_t)(parameters+0x10u)=Z8_DEVELOP->saved[Z8_LANE_STILL].curve_offsets;
+    develop_curve_end(Z8_LANE_STILL,served);
+}
+void z8_photo_lut_still_curve_makernote(uint64_t out_ptr,uint32_t served)
+{
+    /* still_curve (0x41113ea4..0x41113f84) copies 0x86 bytes of R into the
+     * capture's +0x2900 MakerNote block ([out_ptr+8]+0x89c+4) before returning. */
+    if(!served || !cpu_span(out_ptr,16u) || (out_ptr&7u)) return;
+    uint64_t dbg=read64(out_ptr+8u);
+    if(!dbg) return;
+    uint64_t dst=dbg+0x89cu+4u,rec=Z8_DEVELOP->lanes[Z8_LANE_STILL].record;
+    if(cpu_span(dst,Z8_RECORD_BYTES) && cpu_span(rec,Z8_RECORD_BYTES))
+        for(unsigned i=0;i<Z8_RECORD_BYTES;i++) write8(dst+i,read8(rec+i));
+}
 
 /* Live view: the live-view task rebuilds both on every update (about once per
  * frame); each update message carries its own S (+0x98) and R (+0x1fe0).
  * 0x41052b3c keeps its argument block in x20 (`caller`); its first word is
  * the update's live-view object, whose +0x10 word is the live-view mode. */
-static int photo_live_view(uint64_t caller)
+static int photo_live_view_object(uint64_t view)
 {
     volatile Z8DevelopLane *l=&Z8_DEVELOP->lanes[Z8_LANE_LIVE];
-    if(!main_span(caller,8) || (caller&7)) return 0;
-    uint64_t view=read64(caller);
-    if(!main_span(view,0x14) || (view&3)) return 0;
-    uint32_t mode=read32(view+0x10);
+    if(!main_span(view,0x14u) || (view&3u)) return 0;
+    uint32_t mode=read32(view+0x10u);
     l->mode=mode;
-    return mode<32 && ((Z8_PHOTO_LIVE_MODES>>mode)&1);
+    return mode<32u && ((Z8_PHOTO_LIVE_MODES>>mode)&1u);
+}
+
+static int photo_live_view(uint64_t caller)
+{
+    volatile Z8DevelopSaved *sv=&Z8_DEVELOP->saved[Z8_LANE_LIVE];
+    sv->live_view=0u;
+    if(!main_span(caller,8u) || (caller&7u)) return 0;
+    uint64_t view=read64(caller);
+    if(!photo_live_view_object(view)) return 0;
+    sv->live_view=view;
+    return 1;
 }
 
 uint32_t z8_photo_lut_live_m_begin(uint64_t parameters,uint64_t caller)
-{ return develop_m_begin(Z8_LANE_LIVE,read64(parameters+0x10),read64(parameters+0x18),photo_live_view(caller)); }
+{
+    if(!main_span(parameters,0x20u) || (parameters&7u)) return 0;
+    return develop_m_begin(Z8_LANE_LIVE,read64(parameters+0x10),read64(parameters+0x18),photo_live_view(caller));
+}
+void z8_photo_lut_live_m_pass2(void) { develop_m_pass2(Z8_LANE_LIVE,0u); }
 void z8_photo_lut_live_m_end(uint64_t parameters,uint32_t served)
 { (void)parameters;develop_m_end(Z8_LANE_LIVE,served); }
 
-/* A live curve build may also run without an M1/M2 build. It is served only
- * while the selected look is still the one the lane's tables hold; otherwise
- * the lane returns to native here rather than at the next M1/M2 build. */
-uint32_t z8_photo_lut_live_curve_begin(uint64_t parameters)
+/* A live curve build may also run without an M1/M2 build (including movie mode
+ * 7, whose M path at 0x40e93570 -> 0x41052a94 does not enter live_m). In C3.11
+ * 0x41052d28 (called solely from 0x40e93874 in 0x40e93724), [caller_sp+0x48]
+ * is 0x40e93878, [caller_sp+0x30] is the message's live-view object (x21), and
+ * [caller_sp+0x40] is the message (x19). Re-check both the live-view mode and
+ * the active look so non-photo modes and deselected looks return to native on
+ * the very first curve-only frame. */
+static uint32_t live_curve_begin_impl(uint64_t parameters,uint64_t caller_sp)
 {
-    volatile Z8DevelopLane *l=&Z8_DEVELOP->lanes[Z8_LANE_LIVE];
+    if(!main_span(parameters,0x38u) || (parameters&7u)) return 0;
+    volatile Z8Develop *d=Z8_DEVELOP;
+    volatile Z8DevelopLane *l=&d->lanes[Z8_LANE_LIVE];
+    volatile Z8DevelopSaved *sv=&d->saved[Z8_LANE_LIVE];
+    uint64_t msg=0u,view=sv->live_view;
+    if(caller_sp && main_span(caller_sp,0x50u) && !(caller_sp&15u) &&
+       read64(caller_sp+0x48u)==UINT64_C(0x40e93878)) {
+        view=read64(caller_sp+0x30u);
+        msg=read64(caller_sp+0x40u);
+        sv->live_view=view;
+    }
+    int mode_ok=view?photo_live_view_object(view):1;
     int current=0;
     if(Z8_STATE->magic==Z8_STATE_MAGIC && l->served_choice) {
-        const Z8LookBundle *b=library_enter();
-        uint32_t index=0;
-        if(b && evaluate(b,&index)==Z8_EFFECTIVE_APPLIED && z8_lut_isp(b,index)) {
-            current=1;
-            for(unsigned i=0;i<32;i++) current&=b->looks[index-1].id[i]==l->served_id[i];
+        if(!mode_ok) {
+            lane_served(l,0,0);
+            __atomic_fetch_add(&l->ineligible,1,__ATOMIC_RELAXED);
+        } else {
+            const Z8LookBundle *b=library_enter();
+            uint32_t index=0;
+            if(b && evaluate(b,&index)==Z8_EFFECTIVE_APPLIED && z8_lut_isp(b,index)) {
+                current=1;
+                for(unsigned i=0;i<32;i++) current&=b->looks[index-1].id[i]==l->served_id[i];
+            }
+            if(b) library_exit();
+            if(!current) lane_served(l,0,0);
         }
-        if(b) library_exit();
-        if(!current) lane_served(l,0,0);
     }
-    return develop_curve_begin(Z8_LANE_LIVE,read64(parameters+8),read64(parameters+0x30),current);
+    sv->curve_msg=msg;
+    return develop_curve_begin(Z8_LANE_LIVE,parameters,read64(parameters+8),read64(parameters+0x30),current);
 }
+uint32_t z8_photo_lut_live_curve_view_begin(uint64_t parameters,uint64_t caller_sp)
+{ return live_curve_begin_impl(parameters,caller_sp); }
+uint32_t z8_photo_lut_live_curve_begin(uint64_t parameters)
+{ return live_curve_begin_impl(parameters,0u); }
 void z8_photo_lut_live_curve_end(uint64_t parameters,uint32_t served)
-{ (void)parameters;develop_curve_end(Z8_LANE_LIVE,served); }
+{ (void)parameters;Z8_DEVELOP->saved[Z8_LANE_LIVE].curve_msg=0u;develop_curve_end(Z8_LANE_LIVE,served); }
 
 /* Whether the most recent still develop used this look's ISP tables. */
 static int developed(const uint8_t id[32]) { return lane_serves(Z8_LANE_STILL,id,1); }
@@ -2050,7 +2445,6 @@ unsigned z8_photo_lut_file_graph(uint32_t file,uint64_t capture,uint64_t owner,u
 #define XMP_COMPOSE ((uint32_t (*)(uint32_t,uint32_t,uint64_t,uint32_t,uint64_t))(uintptr_t)0x406e3698)
 /* Native file-id class: low nibble of the packed id, F -> E (leaf). */
 #define FILE_CLASS ((uint32_t (*)(uint32_t))(uintptr_t)0x4086cd48)
-static uint8_t read8(uint64_t p) { return *(volatile const uint8_t *)(uintptr_t)p; }
 
 /* The header builder writes the packet through 0x41186718's translation of
  * its header resource (0x406c32bc..c8; 0x406c40a0..b0 for the second call):

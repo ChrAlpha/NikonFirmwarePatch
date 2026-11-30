@@ -214,15 +214,54 @@ z8_photo_lut_bank_reset_result_entry:
 .size z8_photo_lut_bank_reset_result_entry, .-z8_photo_lut_bank_reset_result_entry
 
 /* Colour-build wrappers, entered through a native BL in place of a builder
- * thunk with the builder arguments in x0..x3 (the curve builders read x3:
- * still caller x19, live caller x20); every caller only reloads callee-saved
- * registers and returns 1 afterwards. begin(x0[, caller]) decides whether the
- * build is served, the builder runs with its original arguments, then
- * end(x0, served). The live M1/M2 caller 0x41052b3c keeps its argument
- * block in x20, passed as `caller`.
+ * thunk with the builder arguments in x0..x3 (still_m keeps its aux/debug
+ * block in x2; the curve builders read x3: still caller x19, live caller x20);
+ * every caller only reloads callee-saved registers and returns 1 afterwards.
  *   still_m 0x41053c50 -> 0x41112dcc   still_curve 0x41053da0 -> 0x41112dd8
- *   live_m  0x41052c14 -> 0x41112dc0   live_curve  0x41052e04 -> 0x41112dd0 */
-.macro build_entry name, thunk, caller
+ *   live_m  0x41052c14 -> 0x41112dc0   live_curve  0x41052e04 -> 0x41112dd0
+ *
+ * M1/M2 wrappers run original_\thunk once first with native S and ctx_m == 0
+ * so R (+0x00..0x85, including computed context fields +0x5a..0x85) and
+ * still_m's [x2+0x38]+0x61c MakerNote debug block receive genuine native SDR
+ * bytes. When Off or ineligible, begin() returns 0 and the wrapper returns
+ * after that single native pass. When served, begin() snapshots native R,
+ * neutralizes S to native N-Log (0x8001) Style 0 and publishes ctx_m; a second
+ * thunk call produces the served MIPU outputs and N-Log R (with still_m's
+ * [x2+0x38] masked to 0 so the native M debug block is untouched), and end()
+ * snapshots N-Log R and restores native S and native R byte-for-byte. */
+.macro m_build_entry name, thunk, caller, pass_aux=0
+.global z8_photo_lut_\name\()_entry
+.type z8_photo_lut_\name\()_entry,%function
+z8_photo_lut_\name\()_entry:
+    stp x29, x30, [sp, #-64]!
+    mov x29, sp
+    stp x0, x1, [sp, #16]
+    stp x2, x3, [sp, #32]
+    stp x19, x20, [sp, #48]
+    bl original_\thunk
+    ldr x0, [sp, #16]
+    .ifnb \caller
+    ldr x1, [sp, #56]
+    .endif
+    bl z8_photo_lut_\name\()_begin
+    mov w19, w0
+    cbz w19, 1f
+    .if \pass_aux
+    ldr x0, [sp, #32]
+    .endif
+    bl z8_photo_lut_\name\()_pass2
+    ldp x0, x1, [sp, #16]
+    ldp x2, x3, [sp, #32]
+    bl original_\thunk
+    ldr x0, [sp, #16]
+    mov w1, #1
+    bl z8_photo_lut_\name\()_end
+1:  ldp x19, x20, [sp, #48]
+    ldp x29, x30, [sp], #64
+    ret
+.size z8_photo_lut_\name\()_entry, .-z8_photo_lut_\name\()_entry
+.endm
+.macro curve_build_entry name, begin_fn, thunk, pass_caller_sp=0, post
 .global z8_photo_lut_\name\()_entry
 .type z8_photo_lut_\name\()_entry,%function
 z8_photo_lut_\name\()_entry:
@@ -231,10 +270,10 @@ z8_photo_lut_\name\()_entry:
     stp x0, x1, [sp, #16]
     stp x2, x3, [sp, #32]
     str x19, [sp, #48]
-    .ifnb \caller
-    mov x1, \caller
+    .if \pass_caller_sp
+    add x1, sp, #64
     .endif
-    bl z8_photo_lut_\name\()_begin
+    bl \begin_fn
     mov w19, w0
     ldp x0, x1, [sp, #16]
     ldp x2, x3, [sp, #32]
@@ -242,15 +281,20 @@ z8_photo_lut_\name\()_entry:
     ldr x0, [sp, #16]
     mov w1, w19
     bl z8_photo_lut_\name\()_end
+    .ifnb \post
+    ldr x0, [sp, #40]
+    mov w1, w19
+    bl \post
+    .endif
     ldr x19, [sp, #48]
     ldp x29, x30, [sp], #64
     ret
 .size z8_photo_lut_\name\()_entry, .-z8_photo_lut_\name\()_entry
 .endm
-build_entry still_m, 41112dcc
-build_entry still_curve, 41112dd8
-build_entry live_m, 41112dc0, x20
-build_entry live_curve, 41112dd0
+m_build_entry still_m, 41112dcc, , 1
+curve_build_entry still_curve, z8_photo_lut_still_curve_begin, 41112dd8, 0, z8_photo_lut_still_curve_makernote
+m_build_entry live_m, 41112dc0, x20, 0
+curve_build_entry live_curve, z8_photo_lut_live_curve_view_begin, 41112dd0, 1
 
 /* Recording colour chain (M1, RGB curves, NLG, M2, Cpxs): the five native
  * sites enter these hooks. A build whose context (x19) a provider lane names

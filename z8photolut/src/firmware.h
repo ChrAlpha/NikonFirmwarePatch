@@ -252,16 +252,64 @@ typedef struct {
     uint64_t m_builds,curve_builds,served_m,served_curve,refused,ineligible;  /* ineligible: other live mode or tone */
 } Z8DevelopLane;
 typedef struct {
+    /* Saved native Picture Control / ADL / colour-space fields of S (M1/M2
+     * build) and 0x86-byte R snapshots (M1/M2 two-pass wrapper and curve
+     * build). 0x411135f4 packs both direct S fields (+0x00..0x01 raw ISO, +0x02 ADL,
+     * +0x03..0x04 PC sliders, +0x05..0x2d Flexible Color, +0x2e..0x2f camera words,
+     * +0x30..0x36 colour space/tone/ADL/exposure shift/curves, +0x3e..0x57 PC
+     * controls & ISO index) and
+     * builder-computed ctx_m fields (+0x5a..0x71 Auto/Flexible PC weights,
+     * +0x72 tone/curve selector from 0x41115c54/0x41122ca0, +0x73..0x74 live
+     * e5/d7 or still e7 selector from 0x4112151c, +0x75..0x77 ISO/6 quotients
+     * from 0x41121644, +0x7a..0x7c sharpening enable/curve selector from
+     * 0x4112ba58, +0x7e..0x85 local-contrast/ADL weights from 0x4112bedc).
+     * Pass 1 captures genuine native_r (and native still M debug bytes); Pass 2
+     * captures genuine nlog_r, then restores S and native_r verbatim. */
+    uint64_t saved_m_aux,saved_m_dbg;   /* still_m x2 and its +0x38 debug pointer masked in Pass 2 */
+    uint64_t live_view,curve_msg;       /* live-view object and 0x40e93724 message on live curve */
+    uint64_t curve_params;              /* live curve parameters block when +0x28/+0x2c are overridden */
+    uint32_t s_raw_pc[26];              /* S+0x0c..S+0x73: raw PC, sliders, Flexible Color (0x410550d4 -> 0x41114228/0x41114260) */
+    uint32_t s_wb_estimate;             /* still S+0x04..0x07: the AWB analysis's R/B pair (msg+0x5708 wb[2..3]) */
+    uint32_t s_subject_offsets;         /* still S+0x15c..0x15f: subject analysis offsets (settings+0x19f8 -> raw+0xc4) */
+    uint64_t curve_offsets;             /* still curve parameters+0x10 while the served build reads zero offsets */
+    uint32_t s_adl_span[12];            /* S+0x88..S+0xb7: ADL span, colour-space aux, ADL mode */
+    uint32_t s_color_space_d0,s_style,s_style_aux;
+    uint32_t saved_phase;
+    uint16_t s_tone_pedestal[2];        /* S+0xf6, S+0xfc: SDR/N-Log pedestal words (0x411291d8..f4) */
+    uint16_t s_auto_amt,s_contrast,s_creative_amt;
+    uint8_t s_custom_curve,s_custom_rgb_curve;
+    uint8_t s_flags[15];                /* S+0x10a..S+0x118 */
+    uint8_t s_sharp[3];                 /* S+0x12c..S+0x12e: sharpening, mid-range, clarity */
+    uint8_t s_sat,s_bright,s_mono_sat;
+    uint8_t s_pc_tone[2];               /* S+0x131..S+0x132: highlight/shadow PC axes */
+    uint8_t s_iso_idx,s_adl_flag,s_adl_idx;
+    uint8_t native_r[0x86];             /* genuine 0x86-byte native SDR R from M Pass 1 */
+    uint8_t nlog_r[0x86];               /* genuine 0x86-byte N-Log R from M Pass 2 */
+    uint8_t r_saved[0x86];              /* 0x86-byte entry R snapshot around curve build */
+    /* Live-view curve cache invalidation: 0x4111a4cc and 0x4111dd6c skip
+     * rebuilding R2yLut1/NLG/Cpxs when [parameters+0x28] == 0, and 0x4111c730
+     * runs only 1 of 4 time-sliced sub-builders when [parameters+0x2c] is 1..4.
+     * Force +0x28=1 and +0x2c=0 whenever the live look identity changes. */
+    uint8_t curve_id[32];
+    uint8_t curve_active,rebuild_overridden,saved_rebuild,has_native_r,has_nlog_r;
+} Z8DevelopSaved;
+typedef struct {
     Z8ColourProvider provider[Z8_LANES];
     uint8_t reserved0[0x10];
     Z8DevelopLane lanes[Z8_LANES];
     uint8_t reserved1[0x80];
     Z8IspTables tables[Z8_LANES];       /* each lane's copy of its served look's tables */
+    Z8DevelopSaved saved[Z8_LANES];
+    int16_t zero_curve_offsets[34];     /* what a served still curve reads at parameters+0x10 */
 } Z8Develop;
 #define Z8_DEVELOP ((volatile Z8Develop *)(uintptr_t)Z8_DEVELOP_VA)
 #define Z8_SETTINGS_TONE 0xbcu          /* S+0xbc: 1 selects the native N-Log M1 row, M2 row and, packed, the tone */
+#define Z8_SETTINGS_BYTES 0x160u        /* S span touched during a served M1/M2 build (through S+0x15f) */
 #define Z8_RECORD_TONE 0x31u            /* R+0x31: the tone of the curve build (Log RGB curve, NLG, Cpxs arms) */
+#define Z8_RECORD_BYTES 0x86u           /* full native R span packed by 0x411135f4 and copied by 0x41113e5c */
 #define Z8_BUILD_RECORD 0xb8u           /* M1/M2 build context +0xb8: the record R it packs S into */
+#define Z8_CURVE_REBUILD 0x28u          /* curve parameters +0x28: force-rebuild byte copied to [ctx+0x29] */
+#define Z8_CURVE_PHASE 0x2cu            /* curve parameters +0x2c: sub-builder slice 1..4 (0 = run all 4) */
 /* Native live-view modes whose live build takes photo settings (0x40e9361c: mask 0xa40 -> 0x4105e5d8);
  * 7, 8 and 10 take movie settings (0x4105dfcc). */
 #define Z8_PHOTO_LIVE_MODES ((1u<<6)|(1u<<9)|(1u<<11))
@@ -270,12 +318,16 @@ typedef struct {
  * developed with the previous ones. */
 #define Z8_LIVE_SETTLED 2u
 uint32_t z8_photo_lut_still_m_begin(uint64_t parameters);
+void z8_photo_lut_still_m_pass2(uint64_t aux);
 void z8_photo_lut_still_m_end(uint64_t parameters,uint32_t served);
 uint32_t z8_photo_lut_still_curve_begin(uint64_t parameters);
 void z8_photo_lut_still_curve_end(uint64_t parameters,uint32_t served);
+void z8_photo_lut_still_curve_makernote(uint64_t out_ptr,uint32_t served);
 uint32_t z8_photo_lut_live_m_begin(uint64_t parameters,uint64_t caller);
+void z8_photo_lut_live_m_pass2(void);
 void z8_photo_lut_live_m_end(uint64_t parameters,uint32_t served);
 uint32_t z8_photo_lut_live_curve_begin(uint64_t parameters);
+uint32_t z8_photo_lut_live_curve_view_begin(uint64_t parameters,uint64_t caller_sp);
 void z8_photo_lut_live_curve_end(uint64_t parameters,uint32_t served);
 _Static_assert(offsetof(Z8ColourProvider,ctx_m)==Z8_PROVIDER_CTX_M && offsetof(Z8ColourProvider,ctx_c)==Z8_PROVIDER_CTX_C &&
                offsetof(Z8ColourProvider,rgb)==Z8_PROVIDER_RGB && offsetof(Z8ColourProvider,nlg)==Z8_PROVIDER_NLG &&

@@ -57,6 +57,7 @@ SOURCE_FILES=(
     'tests/test_photo_lut_native_contracts.py',
     'tests/test_photo_lut_native_graph.py',
     'tests/test_photo_lut_native_output.py',
+    'tests/test_photo_lut_pc_bypass.py',
     'tests/test_photo_lut_persistence.py',
     'tests/test_photo_lut_rgb_curves.py',
     'tests/test_photo_lut_xmp_hook.py',

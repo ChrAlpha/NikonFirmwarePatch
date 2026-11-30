@@ -319,24 +319,44 @@ class DevelopLaneTests(unittest.TestCase):
                     state = self.lane(m, lane)
                     self.assertEqual((state['choice'], state['ineligible']), (0, 1))
 
+    def test_a_curve_build_alone_in_a_movie_mode_stays_native(self):
+        # Movie mode 7's M1/M2 path (0x40e93570 -> 0x41052a94) does not enter live_m; a following SDR movie
+        # live_curve build must re-check the live-view mode, take no lane, and end the photo lane's look.
+        look = isp_look('Log', residual=CYCLE)
+        for mode in (7, 8, 10):
+            with self.subTest(mode=mode):
+                m = self.machine((look,), 1)
+                self.build(m, LIVE)
+                self.set_mode(m, mode)
+                self.wrapper(m, 'z8_photo_lut_live_curve_entry', LIVE.params_c)
+                curve = self.during[THUNK['z8_photo_lut_live_curve_entry']]
+                self.assertEqual((curve['record_tone'], curve['provider'][8]), (0, 0))
+                self.assertEqual(m.mem_read(LIVE.record+0x31, 1)[0], 0)
+                state = self.lane(m, 1)
+                self.assertEqual((state['choice'], state['mode'], state['ineligible']), (0, mode, 1))
+
     def test_still_develop_and_live_view_are_served_at_the_same_time(self):
         first = isp_look('A', residual=CYCLE, m1=[1000, 30, -6, 12, 990, 22, 0, -20, 1044])
         second = isp_look('B', m1=[900, 0, 0, 0, 1024, 0, 0, 0, 1100])
         m = self.machine((first, second), 1)
-        # The still develop's M1/M2 build begins (look A), the bank changes to look B, and a live M1/M2
-        # build begins on another CPU before the still build ends.
+        # The still develop's M1/M2 Pass 1 completes and Pass 2 begins (look A), the bank changes to look B,
+        # and a live M1/M2 Pass 2 begins on another CPU before the still build ends.
+        for p in (STILL, LIVE):
+            m.mem_write(p.context_m+0xB8, struct.pack('<Q', p.record))
+            m.mem_write(p.record+0x31, b'\x00')
         self.assertEqual(self.call(m, 'z8_photo_lut_still_m_begin', STILL.params_m), 1)
+        self.call(m, 'z8_photo_lut_still_m_pass2', 0x7777)
         desire(m, self.metadata['runtime_layout'], 2)
         self.assertEqual(self.call(m, 'z8_photo_lut_live_m_begin', LIVE.params_m, LIVE.caller), 1)
+        self.call(m, 'z8_photo_lut_live_m_pass2')
         provider = struct.unpack('<14Q', m.mem_read(PROVIDER, 112))
         self.assertEqual((provider[0], provider[7]), (STILL.context_m, LIVE.context_m))
         self.assertEqual(self.served_tables(m, STILL)['m1'], self.copy(0)['m1'])
         self.assertEqual(self.served_tables(m, LIVE)['m1'], self.copy(1)['m1'])
         self.assertEqual(struct.unpack('<9h', m.mem_read(self.copy(0)['m1'], 18)), lib.unpack_isp(first.isp)['m1'])
         self.assertEqual(struct.unpack('<9h', m.mem_read(self.copy(1)['m1'], 18)), lib.unpack_isp(second.isp)['m1'])
-        # Native packing during both builds, then the live build ends first: the still lane is untouched.
+        # Native Pass 2 packing during both builds, then the live build ends first: the still lane is untouched.
         for p in (STILL, LIVE):
-            m.mem_write(p.context_m+0xB8, struct.pack('<Q', p.record))
             m.mem_write(p.record+0x31, b'\x01')
         self.call(m, 'z8_photo_lut_live_m_end', LIVE.params_m, 1)
         provider = struct.unpack('<14Q', m.mem_read(PROVIDER, 112))
