@@ -1,4 +1,6 @@
 import dataclasses
+from hashlib import sha256
+from unittest.mock import patch
 import struct
 import unittest
 
@@ -53,49 +55,104 @@ class AbiTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 d.encode_status(dataclasses.replace(d.Status(1), **{field: value}))
 
-    def test_all_request_shapes(self):
-        for op, epoch, body in (
-            (d.Action.STATUS, 0, b""), (d.Action.CONFIGURE, 1, d.WORD.pack(2)), (d.Action.ARM, 1, d.WORD.pack(1)),
-            (d.Action.RELEASE, 1, b""), (d.Action.PEEK, 1, d.REGION.pack(2, 1, d.VOLUME_SIZE - 1)),
-            (d.Action.POKE, 1, d.REGION.pack(1, 4096, 17) + bytes(4096)),
-        ):
-            with self.subTest(action=op):
-                r = d.Request(op, epoch, body)
-                raw = d.encode_request(r)
-                self.assertEqual(raw[:8], d.MAGIC)
-                self.assertEqual(d.decode_request(raw), r)
+class StoppedGuest:
+    def __init__(self):
+        self.root = bytearray(4096)
+        self.root[:96] = d.encode_status(d.Status(4))
+        self.volume = volume_fixture()
+        self.voladdr = d.DDR + 0x800000
+        self.hcg = b"Bayer14"
+        self.address = d.DDR + 0x1000000
+        self.writes = []
+        self.fail_on = None
 
-    def test_bad_action_epoch_and_size(self):
-        raw = d.encode_request(d.Request(d.Action.STATUS, 0))
-        for off, value in ((0, 1), (8, 1), (10, 6), (12, 25)):
-            with self.subTest(offset=off), self.assertRaises(ValueError):
-                d.decode_request(raw[:off] + bytes([value]) + raw[off + 1:])
-        for op, epoch, body in ((d.Action.RELEASE, 0, b""), (d.Action.ARM, 1, d.WORD.pack(0)),
-                                (d.Action.CONFIGURE, 1, d.WORD.pack(3)), (d.Action.STATUS, 0, b"x"),
-                                (d.Action.POKE, 1, d.REGION.pack(1, 5, 0) + b"1234")):
-            with self.subTest(op=op), self.assertRaises(ValueError):
-                d.encode_request(d.Request(op, epoch, body))
+    def read_bytes(self, address, size):
+        if address == d.VOL38_POINTER:
+            return struct.pack("<Q", self.voladdr)
+        for base, blob in ((d.CAPTURE,self.root), (self.voladdr,self.volume), (self.address,self.hcg)):
+            offset = address - base
+            if 0 <= offset <= len(blob)-size:
+                return bytes(blob[offset:offset+size])
+        raise AssertionError("Unexpected guest read")
 
-    def test_named_regions_only(self):
-        for reg, n, off, op, value in (
-            (0, 4, 0, d.Action.PEEK, b""), (1, 2, 2**64-1, d.Action.PEEK, b""),
-            (2, 1, d.VOLUME_SIZE, d.Action.PEEK, b""), (2, 1, 0, d.Action.POKE, b"x"),
-            (3, 4, 0x19b20, d.Action.POKE, bytes(4)), (3, 4, 0x19b0c, d.Action.POKE, d.WORD.pack(2)),
-            (3, 4, 0x19, d.Action.PEEK, b""), (3, 4, 0x30, d.Action.POKE, bytes(4)),
-            (3, 8, 0x18, d.Action.PEEK, b""), (1, 4097, 0, d.Action.PEEK, b""),
-        ):
-            with self.subTest(region=reg, offset=off, count=n), self.assertRaises(ValueError):
-                d.encode_request(d.Request(op, 7, d.REGION.pack(reg, n, off) + value))
+    def wr(self, address, value):
+        if (address,value) == self.fail_on:
+            raise ConnectionError("Interrupted publication")
+        if not d.CAPTURE <= address <= d.CAPTURE+96+d.PLAN.size-4:
+            raise AssertionError("Write outside the QMP record")
+        self.writes.append((address,value))
+        struct.pack_into("<I",self.root,address-d.CAPTURE,value)
 
-    def test_replies(self):
-        read = d.Request(d.Action.PEEK, 1, d.REGION.pack(1, 3, 0))
-        response = d.Reply(d.Result.OK, b"abc")
-        self.assertEqual(d.decode_reply(read, *d.encode_reply(read, response)), response)
-        for req, result, data in ((read, 0, b"a"), (read, 30, b""), (read, 3, b"abc"),
-                                  (d.Request(d.Action.STATUS, 2), 0, d.encode_status(d.Status(1))),
-                                  (d.Request(d.Action.RELEASE, 1), 0, b"x")):
-            with self.subTest(result=result, op=req.action), self.assertRaises(ValueError):
-                d.decode_reply(req, result, data)
+
+class QmpTests(unittest.TestCase):
+    def setUp(self):
+        self.g = StoppedGuest()
+        # Unit tests use a deterministic volume. The Unicorn suite enforces the real digest.
+        digest = patch.object(d, "VOL38_SHA", sha256(self.g.volume).hexdigest())
+        digest.start()
+        self.addCleanup(digest.stop)
+        self.fixture = d.Fixture(self.g.address,7,4,1,7,sha256(self.g.hcg).hexdigest())
+
+    def test_arm_publishes_last_and_retry_is_idempotent(self):
+        g = self.g
+        self.assertEqual(d.qmp_arm(g,4,1,self.fixture), d.Status(4,profile=2,shot=1,phase=2,pair_ready=1))
+        self.assertEqual(d.PLAN.unpack_from(g.root,96), (4,g.voladdr,1,2,g.address,7,4,1,7,0))
+        self.assertEqual(g.writes[-1],(d.CAPTURE+48,2))
+        writes = g.writes.copy()
+        d.qmp_arm(g,4,1,self.fixture)
+        self.assertEqual(g.writes,writes)
+
+    def test_interrupted_arm_can_resume(self):
+        for boundary in ((d.CAPTURE+96+16,1),(d.CAPTURE+44,1),(d.CAPTURE+48,2)):
+            with self.subTest(boundary=boundary):
+                g = StoppedGuest()
+                g.fail_on = boundary
+                with self.assertRaises(ConnectionError):
+                    d.qmp_arm(g,4,1)
+                self.assertEqual(d.qmp_status(g).phase,1)
+                g.fail_on = None
+                self.assertEqual(d.qmp_arm(g,4,1),d.Status(4,profile=1,shot=1,phase=2))
+
+    def test_bad_volume_pointer_digest_and_hcg_extent(self):
+        g = self.g
+        for address in (0x40160000,0x150d9a00,0x150c0030,0,2**64-1,d.DDR_END-16,0x8adf8d900):
+            with self.subTest(volume=address), self.assertRaises(ValueError):
+                g.voladdr = address
+                d.qmp_arm(g,4,1)
+        g.voladdr = d.DDR+0x800000
+        for bad in (dict(size=6),dict(address=d.DDR_END-2),dict(width=3),dict(sha256="0"*64)):
+            with self.subTest(fixture=bad), self.assertRaises(ValueError):
+                d.qmp_arm(g,4,1,dataclasses.replace(self.fixture,**bad))
+        g.volume = bytes(d.VOLUME_SIZE)
+        with self.assertRaises(ValueError):
+            d.qmp_arm(g,4,1)
+        self.assertFalse(g.writes)
+
+    def test_boot_epoch_pending_restore_and_snapshot(self):
+        g = self.g
+        for epoch,shot in ((3,1),(4,0),(4,2),(4,2**32)):
+            with self.subTest(epoch=epoch,shot=shot), self.assertRaises(ValueError):
+                d.qmp_arm(g,epoch,shot)
+        g.root[:96] = d.encode_status(d.Status(4,profile=1,shot=1,phase=4,restore_pending=1))
+        with self.assertRaises(ValueError):
+            d.qmp_arm(g,4,2)
+        with self.assertRaises(ValueError):
+            d.qmp_release(g,4,2)
+        d.WORD.pack_into(g.root,96+d.PLAN.size,1)
+        with self.assertRaises(ValueError):
+            d.qmp_arm(g,4,1)
+        self.assertFalse(g.writes)
+
+    def test_release_waits_for_active_capture(self):
+        g = self.g
+        for phase in range(6):
+            with self.subTest(phase=phase):
+                s = d.Status(4,profile=1,shot=1,phase=phase,restore_pending=int(phase in (3,4)))
+                g.root[:96] = d.encode_status(s)
+                after = d.qmp_release(g,4,1)
+                expected = s if phase in (3,4) else dataclasses.replace(s,phase=0,profile=0)
+                self.assertEqual(after,expected)
+                self.assertEqual(d.PLAN.unpack_from(g.root,96)[-1],1)
 
 
 class WireTests(unittest.TestCase):

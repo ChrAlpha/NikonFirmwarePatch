@@ -1,7 +1,7 @@
 """Offline ABI 2, SPI8 and packed-14 reference tools for the Z8 DGO experiment."""
 import argparse
 from dataclasses import asdict, dataclass
-from enum import IntEnum
+from hashlib import sha256
 import json
 from pathlib import Path
 from struct import Struct, unpack_from
@@ -9,21 +9,11 @@ from struct import Struct, unpack_from
 
 MAGIC = b"Z8DGO2\0\0"
 ABI = 2
-REQUEST = Struct("<8sHHIQ")
-REGION = Struct("<IIQ")
 WORD = Struct("<I")
 HEADER = Struct("<8sHHIQHHHH")
 FIELDS = Struct("<12IQ2I")
 VOLUME_SIZE = 0xf2000
 WIDTH, HEIGHT, PITCH = 8280, 5520, 14496
-
-
-class Action(IntEnum):
-    STATUS, CONFIGURE, ARM, RELEASE, PEEK, POKE = range(6)
-
-
-class Result(IntEnum):
-    OK, BAD_ABI, STALE, BUSY, RANGE, BAD_ACTION, HAL_ERROR = range(7)
 
 
 @dataclass(frozen=True)
@@ -70,79 +60,101 @@ def encode_status(status):
     return raw
 
 
-@dataclass(frozen=True)
-class Request:
-    action: Action
-    epoch: int
-    body: bytes = b""
-
-
-def decode_request(raw):
-    if not REQUEST.size <= len(raw) <= REQUEST.size + REGION.size + 4096:
-        raise ValueError("Invalid request length")
-    magic, version, op, size, epoch = REQUEST.unpack_from(raw)
-    if (magic, version, size) != (MAGIC, ABI, len(raw)):
-        raise ValueError("Invalid request header")
-    action = Action(op)
-    if action != Action.STATUS and epoch == 0:
-        raise ValueError("A live epoch is required")
-    body = bytes(raw[REQUEST.size:])
-    if action in (Action.PEEK, Action.POKE):
-        if len(body) < REGION.size:
-            raise ValueError("Truncated region descriptor")
-        region, n, offset = REGION.unpack_from(body)
-        if region not in (1, 2, 3) or not 1 <= n <= 4096 or offset > (1 << 64) - 1 - n:
-            raise ValueError("Invalid region, length or extent")
-        if len(body) != REGION.size + (n if action == Action.POKE else 0):
-            raise ValueError("Region payload does not match byte count")
-        if region == 2 and (action == Action.POKE or offset > VOLUME_SIZE - n):
-            raise ValueError("The stock resource is a bounded read-only region")
-        if region == 3:
-            if n != 4 or offset not in (0x18, 0x30, 0x19b0c):
-                raise ValueError("Unknown frontend observation")
-            if action == Action.POKE and (offset != 0x19b0c or WORD.unpack_from(body, REGION.size)[0] > 1):
-                raise ValueError("Invalid frontend bank request")
-    elif action in (Action.CONFIGURE, Action.ARM):
-        if len(body) != WORD.size:
-            raise ValueError("A single 32-bit argument is required")
-        value, = WORD.unpack(body)
-        if not value or (action == Action.CONFIGURE and value not in (1, 2)):
-            raise ValueError("Invalid profile or shot number")
-    elif body:
-        raise ValueError("Unexpected request body")
-    return Request(action, epoch, body)
-
-
-def encode_request(request):
-    raw = REQUEST.pack(MAGIC, ABI, request.action, REQUEST.size + len(request.body), request.epoch) + request.body
-    decode_request(raw)
-    return raw
+CAPTURE = 0xa101b0000
+VOL38_POINTER = 0xa0496f6a0
+VOL38_SHA = "bcd1206e7a04031f912ec1544f32df2c7273d81133c2d8a74c680cbd734910a9"
+PLAN = Struct("<QQIIQQIIII")
+DDR, DDR_END = 0xa00000000, 0xa40000000
 
 
 @dataclass(frozen=True)
-class Reply:
-    result: Result
-    payload: bytes = b""
+class Fixture:
+    """A complete, exclusively owned QEMU HCG plane at sensor origin (0, 0)."""
+    address: int
+    size: int
+    width: int
+    height: int
+    pitch: int
+    sha256: str
 
 
-def decode_reply(request, result, payload):
-    """Result is the native response parameter. Only STATUS and PEEK return data."""
-    result = Result(result)
-    if result == Result.OK and request.action == Action.STATUS:
-        status = decode_status(payload)
-        if request.epoch and status.epoch != request.epoch:
-            raise ValueError("Reply belongs to another boot")
-    elif result == Result.OK and request.action == Action.PEEK:
-        if len(payload) != REGION.unpack_from(request.body)[1]:
-            raise ValueError("Wrong number of sample bytes")
-    elif payload:
-        raise ValueError("Unexpected response data")
-    return Reply(result, bytes(payload))
+def qmp_status(g):
+    snapshot = g.read_bytes(CAPTURE, 96 + PLAN.size + 4)
+    if WORD.unpack_from(snapshot, 96 + PLAN.size)[0]:
+        raise ValueError("Capture transition in progress; sample at the next VM stop")
+    return decode_status(snapshot[:96])
 
 
-def encode_reply(request, reply):
-    checked = decode_reply(request, reply.result, reply.payload)
-    return int(checked.result), checked.payload
+def _dram(address, size):
+    spans = ((DDR, DDR_END), (0x840000000, 0x8adf8da00), (0x8adf8dc00, 0x8fff47400))
+    if not any(start <= address < end and 0 < size <= end-address for start, end in spans):
+        raise ValueError("Expected a complete span in emulated Z8 DDR")
+
+
+def _chunks(g, address, size):
+    for off in range(0, size, 16384):
+        yield g.read_bytes(address + off, min(16384, size - off))
+
+
+def qmp_arm(g, epoch, shot, fixture=None):
+    """Publish one arm to a stopped VM. Volume checks precede the first control write."""
+    s = qmp_status(g)
+    if s.epoch != epoch or not 0 < shot <= 0xffffffff:
+        raise ValueError("Stale epoch or invalid shot")
+    # CONFIGURED/NONE with the new number written is an interrupted publication.
+    staged = s.phase == 1 and s.reason == 0 and shot == s.shot and (
+        WORD.unpack(g.read_bytes(CAPTURE + 96 + 16, 4))[0] == shot)
+    if shot == s.shot and not staged:
+        return s
+    if s.phase not in (0, 1, 5) or s.restore_pending or (not staged and shot != s.shot + 1):
+        raise ValueError("Capture busy or shot out of sequence")
+    vol = int.from_bytes(g.read_bytes(VOL38_POINTER, 8), "little")
+    _dram(vol, VOLUME_SIZE)
+    volume = b"".join(_chunks(g, vol, VOLUME_SIZE))
+    if sha256(volume).hexdigest() != VOL38_SHA:
+        raise ValueError("Expected real C3.11 Vol 38 in guest DDR")
+    for cmd in (5, 0x26):
+        mode_packets(volume, 11, cmd)
+    address = size = width = height = pitch = 0
+    profile = 1
+    if fixture is not None:
+        address, size = fixture.address, fixture.size
+        width, height, pitch = fixture.width, fixture.height, fixture.pitch
+        geometry(width, height, pitch)
+        _dram(address, size)
+        if size != pitch * height:
+            raise ValueError("Incomplete HCG fixture")
+        digest = sha256()
+        for chunk in _chunks(g, address, size):
+            digest.update(chunk)
+        if digest.hexdigest() != fixture.sha256:
+            raise ValueError("HCG bytes differ from the completed fixture")
+        profile = 2
+    plan = PLAN.pack(epoch, vol, shot, profile, address, size, width, height, pitch, 0)
+    status = encode_status(Status(epoch, profile=profile, shot=shot, phase=2,
+                                  restores=s.restores, pair_ready=int(fixture is not None)))
+    g.wr(CAPTURE + 48, 1)
+    for i in range(0, len(plan), 4):
+        g.wr(CAPTURE + 96 + i, WORD.unpack_from(plan, i)[0])
+    for i in range(32, 96, 4):
+        if i not in (44, 48):
+            g.wr(CAPTURE + i, WORD.unpack_from(status, i)[0])
+    g.wr(CAPTURE + 44, shot)
+    g.wr(CAPTURE + 48, 2)  # Publish ARMED last; a partial upload cannot start an experiment.
+    return qmp_status(g)
+
+
+def qmp_release(g, epoch, shot):
+    """Cancel a matching arm, or defer release to the native completion/worker."""
+    s = qmp_status(g)
+    if s.epoch != epoch or s.shot != shot:
+        raise ValueError("Stale release")
+    g.wr(CAPTURE + 96 + PLAN.size - 4, 1)
+    if s.phase not in (3, 4):
+        g.wr(CAPTURE + 32, 0)
+        g.wr(CAPTURE + 92, 0)
+        g.wr(CAPTURE + 48, 0)
+    return qmp_status(g)
 
 
 def mode_packets(volume, mode, cmd):

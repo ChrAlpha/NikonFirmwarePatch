@@ -5,13 +5,10 @@
 #include <stdint.h>
 
 #define DGO2_ABI_VERSION 2
-#define DGO2_VOLUME_BYTES 0xf2000u
 #define DGO2_WIDTH 8280u
 #define DGO2_HEIGHT 5520u
 #define DGO2_PITCH 14496u
 
-enum dgo2_action { DGO2_STATUS, DGO2_CONFIGURE, DGO2_ARM, DGO2_RELEASE, DGO2_PEEK, DGO2_POKE };
-enum dgo2_result { DGO2_OK, DGO2_BAD_ABI, DGO2_STALE, DGO2_BUSY, DGO2_RANGE, DGO2_BAD_ACTION, DGO2_HAL_ERROR };
 enum dgo2_phase { DGO2_PASSIVE, DGO2_CONFIGURED, DGO2_ARMED, DGO2_READING, DGO2_RESTORING, DGO2_COMPLETE };
 
 struct dgo2_status {
@@ -38,31 +35,38 @@ struct dgo2_plane {
     uint64_t bytes, epoch, shot;
 };
 
-struct dgo2_capture {
-    struct dgo2_status status;
-    uint32_t transmitting, closed, handoff_done, release_requested;
+/* Direct QMP configuration while the VM is stopped. All addresses are guest DRAM. */
+struct dgo2_plan {
+    uint64_t epoch;
+    const uint8_t *volume;
+    uint32_t shot, profile;
+    uint8_t *hcg;
+    uint64_t hcg_bytes;
+    uint32_t width, height, pitch, release;
 };
 
-/* Events supplied by the experiment, never accepted as wire opcodes. */
-enum dgo2_event { DGO2_TX_BEGIN, DGO2_TX_END, DGO2_READOUT_CLOSED, DGO2_HANDOFF_DONE, DGO2_ABORT_QUIESCENT };
 enum dgo2_reason { DGO2_NONE, DGO2_SKIP_ISO, DGO2_SKIP_GATE, DGO2_SKIP_MODE, DGO2_ABORTED,
                    DGO2_NO_PAIR, DGO2_RESTORE_FAILED, DGO2_DONE };
 
-/* The caller owns both complete buffers for the duration of the call. */
+struct dgo2_capture {
+    struct dgo2_status status;
+    struct dgo2_plan plan;
+    uint32_t lock;
+    struct {
+        uintptr_t data, handle, task;
+        struct dgo2_plane low;
+        const struct packet_scope *scope;
+        uint32_t width, height, pitch;
+        uint32_t transmitting, closed, handoff, in_sflt, exposure_dirty;
+        uint64_t stock_ctx[0x1a8 / 8];
+    } shot;
+};
+
+_Static_assert(offsetof(struct dgo2_capture, plan) == 96, "QMP plan offset");
+_Static_assert(sizeof(struct dgo2_plan) == 56, "QMP plan size");
+_Static_assert(offsetof(struct dgo2_capture, lock) == 152, "QMP snapshot lock");
+_Static_assert(sizeof(struct dgo2_capture) <= 4096, "fixed root page");
+
 int fuse_packed14_dgo(const struct dgo2_plane *lcg, const struct dgo2_plane *hcg,
                       uint64_t width, uint64_t height, uint64_t pitch);
-void dgo2_reset_capture(struct dgo2_capture *capture, uint64_t *retained_epoch);
-
-/* Validate a serialized request against a snapshot. Never dereference a region. */
-enum dgo2_result dgo2_validate_request(const uint8_t *request, size_t bytes,
-                                        const struct dgo2_status *status, size_t sample_bytes,
-                                        size_t sample_written);
-enum dgo2_result dgo2_control(struct dgo2_capture *capture, const uint8_t *request, size_t bytes);
-int dgo2_still(struct dgo2_capture *capture, uint32_t iso, uint32_t release, uint32_t pool, uint32_t metadata_e8);
-int dgo2_observe(struct dgo2_capture *capture, uint64_t epoch, uint32_t shot, enum dgo2_event event);
-int dgo2_restored(struct dgo2_capture *capture, uint64_t epoch, uint32_t shot, uint32_t result, uint32_t stopped);
-uint32_t dgo2_record_start(struct dgo2_capture *capture, uint64_t epoch, uint32_t shot,
-                           uint32_t requested, uint32_t exclusive, uint32_t started);
-int dgo2_donor_views(const uint8_t *volume, size_t bytes, const uint8_t **cmd5, const uint8_t **cmd26);
-
 #endif
