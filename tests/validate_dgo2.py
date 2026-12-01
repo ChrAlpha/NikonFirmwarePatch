@@ -133,6 +133,21 @@ class NativeTests(unittest.TestCase):
     def test_fusion_full_capture_pitch(self):
         self.run_pixels(8280, 12, 14496, measure=True)
 
+    def test_aligned_blocks_and_tail_at_guard_page(self):
+        bases = (0x11000000, 0x21000000)
+        for base in bases:
+            self.uc.mem_map(base, 4096)
+        for width, pitch in ((32, 56), (36, 64), (64, 112)):
+            with self.subTest(width=width):
+                low, high, expected = next(d.fixture_rows(width, 1, pitch))
+                left, right = (base + 4096 - pitch for base in bases)
+                for addr, data in ((left, low), (right, high)):
+                    self.uc.mem_write(addr, data)
+                self.uc.mem_write(DATA, PLANE.pack(left, pitch, 1, 1) + PLANE.pack(right, pitch, 1, 1))
+                self.assertEqual(call(self.uc, GUEST_TEXT, DATA, DATA+PLANE.size, width, 1, pitch), 1)
+                self.assertEqual(bytes(self.uc.mem_read(left, pitch)), expected)
+                self.assertEqual(bytes(self.uc.mem_read(right, pitch)), high)
+
     def test_fusion_preconditions_leave_frame_stock(self):
         initial = bytes(range(128))
         self.uc.mem_write(LO, initial)
@@ -801,12 +816,17 @@ class HookTests(unittest.TestCase):
         self.assertEqual((g.status().fused_rows,g.wake_count()), (0,0))
         g.quad(SHOT_DATA+0x3a0, HANDLE)
         # Unicorn basic-block sizes count A64 instructions on this fault-free path.
-        instructions = 0
+        instructions, caller = 0, None
         def block(uc, pc, size, _):
-            nonlocal instructions
-            instructions += size // 4
+            nonlocal instructions, caller
+            if pc == GUEST_TEXT:
+                caller = uc.reg_read(UC_ARM64_REG_X30)
+            elif pc == caller:
+                caller = None
+            if caller is not None:
+                instructions += size // 4
         counter = g.uc.hook_add(UC_HOOK_BLOCK, block, begin=GUEST_TEXT,
-                                end=SYMBOLS["dgo2_hook_41184e08"]-1)
+                                end=GUEST_TEXT + CODE_SIZE - 1)
         self.assertEqual(call(g.uc,SFLT,STEP,count=0), 0)
         g.uc.hook_del(counter)
         if h == d.HEIGHT:

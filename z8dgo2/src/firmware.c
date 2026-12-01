@@ -10,17 +10,54 @@ static uint64_t load_le(const uint8_t *p, unsigned bytes)
 
 static uint64_t splice(uint64_t low, uint64_t high)
 {
+    if (high >= 1024 + 14847)
+        return low;
     uint64_t l = low > 1024 ? low - 1024 : 0;
     uint64_t h = high > 1024 ? high - 1024 : 0;
     uint64_t pred = l << 2;
-    uint64_t delta = h > pred ? h - pred : pred - h;
-    uint64_t tolerance = (pred + 7) >> 3;
+    uint64_t tolerance = (l + 1) >> 1;  /* ceil(pred / 8) */
     if (tolerance < 64)
         tolerance = 64;
-    if (h >= 14847 || delta > tolerance)
+    /* Unsigned subtraction checks both ends of [pred-tolerance, pred+tolerance]. */
+    if (h + tolerance - pred > 2 * tolerance)
         return low;
-    /* h below the knee bounds the result to 4736 DN. */
-    return 1024 + ((h * 16384 + 32768) >> 16);
+    return 1024 + ((h + 2) >> 2);  /* the Q16 quarter gain, rounded half up */
+}
+
+static uint64_t fuse_group(uint64_t lo, uint64_t hi)
+{
+    uint64_t word = 0;
+    for (unsigned j = 0; j < 4; ++j) {
+        unsigned shift = 14 * j;
+        word |= splice((lo >> shift) & 0x3fff, (hi >> shift) & 0x3fff) << shift;
+    }
+    return word;
+}
+
+/* Eight seven-byte groups occupy exactly seven aligned words. Carry the
+ * untouched input word across each group boundary before overwriting it. */
+static void fuse_aligned_block(uint64_t *out, const uint64_t *in)
+{
+    uint64_t lo, hi;
+    __builtin_memcpy(&lo, out, sizeof(lo));
+    __builtin_memcpy(&hi, in, sizeof(hi));
+    uint64_t pending = fuse_group(lo, hi);
+#pragma clang loop unroll(full)
+    for (unsigned j = 1; j < 8; ++j) {
+        unsigned carry = 8 * j;
+        uint64_t next_lo = 0, next_hi = 0;
+        if (j < 7) {
+            __builtin_memcpy(&next_lo, out + j, sizeof(lo));
+            __builtin_memcpy(&next_hi, in + j, sizeof(hi));
+        }
+        uint64_t group = fuse_group((lo >> (64 - carry)) | (next_lo << carry),
+                                    (hi >> (64 - carry)) | (next_hi << carry));
+        uint64_t whole = pending | (group << (64 - carry));
+        __builtin_memcpy(out + j - 1, &whole, sizeof(whole));
+        pending = group >> carry;
+        lo = next_lo;
+        hi = next_hi;
+    }
 }
 
 static void maintain_row(uintptr_t address, uint64_t bytes)
@@ -62,12 +99,13 @@ int fuse_packed14_dgo(const struct dgo2_plane *lcg, const struct dgo2_plane *hcg
         maintain_row((uintptr_t)out, row_bytes);
         maintain_row((uintptr_t)in, row_bytes);
         __asm__ volatile("dsb sy" ::: "memory");
-        for (uint64_t x = 0; x < row_bytes; x += 7) {
-            uint64_t lo = load_le(out + x, 7), hi = load_le(in + x, 7), word = 0;
-            for (unsigned j = 0; j < 4; ++j) {
-                unsigned shift = 14 * j;
-                word |= splice((lo >> shift) & 0x3fff, (hi >> shift) & 0x3fff) << shift;
-            }
+        uint64_t x = 0;
+        if (!(((uintptr_t)out | (uintptr_t)in) & 7)) {
+            for (; row_bytes - x >= 56; x += 56)
+                fuse_aligned_block((uint64_t *)(out + x), (const uint64_t *)(in + x));
+        }
+        for (; x < row_bytes; x += 7) {
+            uint64_t word = fuse_group(load_le(out + x, 7), load_le(in + x, 7));
             for (unsigned i = 0; i < 7; ++i)
                 out[x + i] = (uint8_t)(word >> (8 * i));
         }
