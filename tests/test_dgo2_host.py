@@ -1,0 +1,188 @@
+import dataclasses
+import struct
+import unittest
+
+from tools import dgo2_host as d
+
+
+def exposure():
+    return [bytes.fromhex(s) for s in (
+        "8100653412785600", "81006b55037709", "81008401",
+        "8100e2123456", "8100e6abcdef", "8101760a")]
+
+
+def volume_fixture():
+    blob = bytearray(d.VOLUME_SIZE)
+    blob[0xe47c0:0xe47ce] = bytes(range(14))
+    for start, stride, length_at, lengths in (
+        (0xe5810, 432, 0xe79d0, [5, 5, 16, 6, 4, 4, 4, 4, 5, 5, 5, 15, 6, 4]),
+        (0xed140, 512, 0xeef40, [5] * 89 + [44]),
+    ):
+        struct.pack_into(f"<{len(lengths)}H", blob, length_at, *lengths)
+        for mode in range(15):
+            pos = start + mode * stride
+            for i, n in enumerate(lengths):
+                blob[pos:pos + n] = bytes([0x81, 0x01, i]) + bytes([mode]) * (n - 3)
+                pos += n
+    return bytes(blob)
+
+
+class AbiTests(unittest.TestCase):
+    def test_status_layout_and_byte_order(self):
+        s = d.Status(0x1020304050607080, 2, 4, 2, 17, 3, 0, 0, 1, 2, 0xfb, 11, 1, 2**40, 3, 1)
+        raw = d.encode_status(s)
+        self.assertEqual(raw[:16].hex(), "5a3844474f3200000200200060000000")
+        self.assertEqual(raw[24:32].hex(), "2000100030003000")
+        self.assertEqual(struct.unpack_from("<I", raw, 44), (17,))
+        self.assertEqual(struct.unpack_from("<Q", raw, 80), (2**40,))
+        self.assertEqual(d.decode_status(raw), s)
+        self.assertEqual(len(raw), 96)
+
+    def test_invalid_status_layout(self):
+        raw = d.encode_status(d.Status(2))
+        for off in (0, 8, 10, 12, 16, 24, 26, 28, 30):
+            with self.subTest(offset=off), self.assertRaises(ValueError):
+                d.decode_status(raw[:off] + b"\0" + raw[off+1:])
+        for bad in (raw[:-1], raw + b"x"):
+            with self.assertRaises(ValueError):
+                d.decode_status(bad)
+
+    def test_out_of_range_status(self):
+        for field, value in dict(phase=6, profile=3, restore_pending=2, pair_ready=2, reason=8,
+                                 tx_seen=256, owned_units=0x70220).items():
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                d.encode_status(dataclasses.replace(d.Status(1), **{field: value}))
+
+    def test_all_request_shapes(self):
+        for op, epoch, body in (
+            (d.Action.STATUS, 0, b""), (d.Action.CONFIGURE, 1, d.WORD.pack(2)), (d.Action.ARM, 1, d.WORD.pack(1)),
+            (d.Action.RELEASE, 1, b""), (d.Action.PEEK, 1, d.REGION.pack(2, 1, d.VOLUME_SIZE - 1)),
+            (d.Action.POKE, 1, d.REGION.pack(1, 4096, 17) + bytes(4096)),
+        ):
+            with self.subTest(action=op):
+                r = d.Request(op, epoch, body)
+                raw = d.encode_request(r)
+                self.assertEqual(raw[:8], d.MAGIC)
+                self.assertEqual(d.decode_request(raw), r)
+
+    def test_bad_action_epoch_and_size(self):
+        raw = d.encode_request(d.Request(d.Action.STATUS, 0))
+        for off, value in ((0, 1), (8, 1), (10, 6), (12, 25)):
+            with self.subTest(offset=off), self.assertRaises(ValueError):
+                d.decode_request(raw[:off] + bytes([value]) + raw[off + 1:])
+        for op, epoch, body in ((d.Action.RELEASE, 0, b""), (d.Action.ARM, 1, d.WORD.pack(0)),
+                                (d.Action.CONFIGURE, 1, d.WORD.pack(3)), (d.Action.STATUS, 0, b"x"),
+                                (d.Action.POKE, 1, d.REGION.pack(1, 5, 0) + b"1234")):
+            with self.subTest(op=op), self.assertRaises(ValueError):
+                d.encode_request(d.Request(op, epoch, body))
+
+    def test_named_regions_only(self):
+        for reg, n, off, op, value in (
+            (0, 4, 0, d.Action.PEEK, b""), (1, 2, 2**64-1, d.Action.PEEK, b""),
+            (2, 1, d.VOLUME_SIZE, d.Action.PEEK, b""), (2, 1, 0, d.Action.POKE, b"x"),
+            (3, 4, 0x19b20, d.Action.POKE, bytes(4)), (3, 4, 0x19b0c, d.Action.POKE, d.WORD.pack(2)),
+            (3, 4, 0x19, d.Action.PEEK, b""), (3, 4, 0x30, d.Action.POKE, bytes(4)),
+            (3, 8, 0x18, d.Action.PEEK, b""), (1, 4097, 0, d.Action.PEEK, b""),
+        ):
+            with self.subTest(region=reg, offset=off, count=n), self.assertRaises(ValueError):
+                d.encode_request(d.Request(op, 7, d.REGION.pack(reg, n, off) + value))
+
+    def test_replies(self):
+        read = d.Request(d.Action.PEEK, 1, d.REGION.pack(1, 3, 0))
+        response = d.Reply(d.Result.OK, b"abc")
+        self.assertEqual(d.decode_reply(read, *d.encode_reply(read, response)), response)
+        for req, result, data in ((read, 0, b"a"), (read, 30, b""), (read, 3, b"abc"),
+                                  (d.Request(d.Action.STATUS, 2), 0, d.encode_status(d.Status(1))),
+                                  (d.Request(d.Action.RELEASE, 1), 0, b"x")):
+            with self.subTest(result=result, op=req.action), self.assertRaises(ValueError):
+                d.decode_reply(req, result, data)
+
+
+class WireTests(unittest.TestCase):
+    def test_lengths_preamble_donor_and_restore(self):
+        volume = volume_fixture()
+        for mode in (0, 2):
+            group = d.wire_oracle(volume, mode, exposure())
+            for name, m in (("experimental", 11), ("restore", mode)):
+                five, c26 = group[name][5], group[name][0x26]
+                self.assertEqual((len(five), sum(map(len, five))), (14, 88))
+                self.assertEqual((len(c26), sum(map(len, c26[1:]))), (91, 489))
+                self.assertEqual(c26[0], b"\x81\x01\x78" + bytes(range(14)))
+                self.assertTrue(all(p[-1] == m for p in five + c26[1:]))
+        self.assertEqual(group["restore"][9], exposure())
+
+    def test_mirrored_registers(self):
+        stock = exposure()
+        result = d.paired_exposure(stock)
+        self.assertEqual([p.hex() for p in result], ["8100653412341200", "81006b55037703", "81008403",
+                                                      "8100e2123456", "8100e6123456", "8101760a"])
+        self.assertEqual(stock, exposure())
+
+    def test_missing_native_mode_list_and_mismatched_mode(self):
+        volume = volume_fixture()
+        five = (5, d.mode_packets(volume, 0, 5))
+        mode = (0x26, d.mode_packets(volume, 0, 0x26))
+        exp = (9, exposure())
+        self.assertEqual(d.expected_shot_trace(volume, 0, [five, exp]),
+                         d.expected_shot_trace(volume, 0, [five, mode, exp]))
+        for sequence in ([five, mode, mode, exp], [mode, five, exp], [five, (0x26, mode[1][1:]), exp]):
+            with self.assertRaises(ValueError):
+                d.expected_shot_trace(volume, 0, sequence)
+        with self.assertRaises(ValueError):
+            d.expected_shot_trace(volume, 2, [five, exp])
+
+    def test_reject_incomplete_exposure_and_malformed_vol38(self):
+        with self.assertRaises(ValueError):
+            d.paired_exposure(exposure()[1:])
+        for off in (0xeef40, 0xeef40 + 180, 0xed140):
+            blob = bytearray(volume_fixture())
+            blob[off] ^= 1
+            with self.subTest(offset=off), self.assertRaises(ValueError):
+                d.mode_packets(blob, 0, 0x26)
+
+
+class FusionTests(unittest.TestCase):
+    def test_integer_edges(self):
+        expected = (1024, 1025, 1044, 1056, 1040, 2176, 2048, 4736, 4600, 8100)
+        self.assertEqual(tuple(d.fuse_sample(*pair) for pair in d.EDGE_PAIRS), expected)
+
+    def test_seven_byte_group(self):
+        samples = (0, 0x3fff, 1, 0x3ffe)
+        packed = bytes.fromhex("00c0ff1f00f8ff")
+        self.assertEqual(d.pack4(samples), packed)
+        self.assertEqual(d.unpack4(packed), samples)
+        with self.assertRaises(ValueError):
+            d.unpack4(packed + b"x")
+        with self.assertRaises(ValueError):
+            d.pack4((0, 1, 16384, 3))
+
+    def test_pdaf_and_row_padding(self):
+        w, h, pitch = 20, 18, 41
+        rows = list(d.fixture_rows(w, h, pitch))
+        low, high, expected = (b"".join(x) for x in zip(*rows))
+        out = d.fuse_frame(low, high, w, h, pitch)
+        self.assertEqual(out, expected)
+        for y, (l, _, fused) in enumerate(rows):
+            self.assertEqual(fused[-6:], b"\xa5" * 6)
+            self.assertEqual(l == fused, y in (5, 17))
+
+    def test_scene_motion_and_highlights(self):
+        w = 80
+        rows = list(d.fixture_rows(w, 24, w // 4 * 7 + 6))
+        def sample(row, x):
+            start = x // 4 * 7
+            return d.unpack4(row[start:start + 7])[x % 4]
+        for y, x, changes in ((0, 12, True), (9, 44, False), (0, 44, True), (0, 71, False)):
+            low, _, expected = rows[y]
+            self.assertEqual(sample(low, x) != sample(expected, x), changes)
+
+    def test_geometry_and_frame_length(self):
+        for geom in ((0, 1, 7), (6, 1, 11), (4, 0, 7), (4, 5521, 7), (4, 1, 6), (8280, 5520, 14490)):
+            with self.subTest(geom=geom), self.assertRaises(ValueError):
+                d.geometry(*geom)
+        with self.assertRaises(ValueError):
+            d.fuse_frame(bytes(7), bytes(8), 4, 1, 8)
+
+
+if __name__ == "__main__":
+    unittest.main()
