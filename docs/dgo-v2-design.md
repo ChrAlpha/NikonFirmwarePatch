@@ -184,6 +184,8 @@ m14       340008060080027e01200002014cf50000000030f5007201aa05ec00da0430f50020
 
 ## Unit 2 implementation contract
 
+The offline implementation is in `z8dgo2/src/`. Its builder emits `dgo2-unit.a64` for an isolated Unicorn address space. `tools/dgo2_host.py` reads ABI records, generates packed fixture planes and predicts SPI8 packet bytes. `tests/validate_dgo2.py` executes the linked CPU unit and separately observes the **unchanged** C3.11 HAL at the transmitter boundary. The readout and cancellation tests supply completion events to the state machine. Integration of the Service Mode commands, boot and HAL worker hooks and the installable overlay remains pending.
+
 [inferred] Build `z8dgo2` as a separate overlay after the four upstream feature groups. Reuse the repository's pinned compiler, C-unit linker, `general_registers_only` and `verify_pair`. The feature catalogue and default builder have no dependency on this unit. Verify the upstream-only 04.08.p0 SHA-256 `73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5` independently of the experimental build.
 
 ### Stock word contracts and boot
