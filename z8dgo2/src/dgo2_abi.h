@@ -57,7 +57,7 @@ struct dgo2_capture {
         struct dgo2_plane low;
         const struct packet_scope *scope;
         uint32_t width, height, pitch;
-        uint32_t transmitting, closed, handoff, in_sflt, exposure_dirty;
+        uint32_t transmitting, closed, handoff, in_sflt, exposure_dirty, live_gate;
         uint64_t stock_ctx[0x1a8 / 8];
     } shot;
 };

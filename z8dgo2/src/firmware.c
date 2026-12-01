@@ -105,6 +105,8 @@ static void reset_capture(struct dgo2_capture *capture, uint64_t *retained_epoch
 #define WORKER 0xa03bbb4e0ull
 #define WAKE 0x200u
 #define PRIMARY ((uint8_t *)0xa0496f278ull)
+#define SECONDARY ((uint8_t *)0xa029bdce8ull)
+#define LIVE_GATE_STATE 0xa0496f62cull
 #define VOL38 (*(const uint8_t *volatile *)0xa0496f6a0ull)
 #define STILL_CFG 0xa047caee0ull
 #define U32(a) (*(const volatile uint32_t *)(a))
@@ -342,12 +344,30 @@ static uint32_t send_command(uint32_t cmd, const void *context, int replay)
     return result;
 }
 
-uint32_t dgo2_command(uint32_t cmd, const uint8_t *context)
+enum { LIVE_IDLE, LIVE_OPEN, LIVE_CLOSE_SENT };
+
+uint32_t dgo2_command(uint32_t cmd, const uint8_t *context, uintptr_t caller)
 {
-    if (phase() != DGO2_READING || context != PRIMARY || (cmd != 5 && cmd != 0x26 && cmd != 9))
+    if (phase() != DGO2_READING)
         return dgo2_native_command(cmd, context, 0);
     uint32_t shot = ROOT->status.shot;
     uint64_t epoch = ROOT->status.epoch;
+    if (cmd == 0x1f && context == SECONDARY && caller == 0x41161794) {
+        /* The native callback writes 015F=0. Its dispatcher discards the TX result;
+         * retain it here and let the receiving worker finish the stock callback. */
+        uint32_t rc = dgo2_native_command(cmd, context, 0);
+        if (!rc) {
+            uint64_t flags = lock();
+            if (phase() == DGO2_READING && ROOT->status.shot == shot && ROOT->status.epoch == epoch &&
+                ROOT->shot.live_gate == LIVE_OPEN) {
+                ROOT->shot.live_gate = LIVE_CLOSE_SENT;
+            }
+            unlock(flags);
+        }
+        return rc;
+    }
+    if (context != PRIMARY || (cmd != 5 && cmd != 0x26 && cmd != 9))
+        return dgo2_native_command(cmd, context, 0);
     uintptr_t task = current_task();
     uint32_t driver = U32(context), mode = original_411679dc(context);
     uint64_t flags = lock();
@@ -384,6 +404,8 @@ uint32_t dgo2_command(uint32_t cmd, const uint8_t *context)
         paired[0x140 / 8] = paired[0x138 / 8];
         flags = lock();
         ROOT->shot.exposure_dirty = 1;
+        if ((caller == 0x41163c1c || caller == 0x41163d00) && U32(LIVE_GATE_STATE) == 1)
+            ROOT->shot.live_gate = LIVE_OPEN;
         unlock(flags);
         result = send_command(cmd, paired, 0);
     } else if (!result) {
@@ -507,6 +529,17 @@ void dgo2_worker(uint32_t bits)
         }
         unlock(flags);
     }
-    if (bits & ~WAKE)
+    if (bits & ~WAKE) {
         original_40f54398(bits & ~WAKE);
+        /* Both callers of 41161720 are in this single worker. On return, stock
+         * has published state 2 and retired the one-shot callback at 411617ac. */
+        if (phase() == DGO2_READING) {
+            uint64_t flags = lock();
+            if (ROOT->shot.live_gate == LIVE_CLOSE_SENT) {
+                ROOT->shot.live_gate = LIVE_IDLE;
+                ROOT->shot.closed = 1;
+            }
+            complete_and_unlock(flags);
+        }
+    }
 }

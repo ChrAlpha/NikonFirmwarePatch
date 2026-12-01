@@ -79,6 +79,13 @@ def build_main(stock, directory):
         raise ValueError("Expected the exact C3.11 raw MAIN payload")
     if any(stock[GUEST_TEXT-BASE:COPY_END+0x1000-BASE]):
         raise ValueError("Reserved text, root or retained epoch page is occupied")
+    # The live-close observer identifies these stock continuations without displacing them.
+    live_words = {pc: branch(pc, 0x41166d6c, True) for pc in (0x41163c18, 0x41163cfc)}
+    live_words.update({pc: branch(pc, 0x41161720, True) for pc in (0x40f57058, 0x40f5877c)})
+    live_words.update({0x41161790: 0xd63f0100, 0x411617a8: 0xb9000109, 0x411617ac: 0xf900027f})
+    for pc, word in live_words.items():
+        if struct.unpack_from("<I", stock, pc - BASE)[0] != word:
+            raise ValueError(f"Continuous-LV stock instruction differs at {pc:#x}")
     code, symbols = compile_unit(directory)
     edits = [(GUEST_TEXT, bytes(len(code)), code)]
     # MOVZ/MOVK x8 name the exclusive copy end. The epoch page lies beyond it.

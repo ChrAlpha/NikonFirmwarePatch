@@ -8,7 +8,6 @@ dgo2_hook_\address:
 .endm
 entry 41184e08, dgo2_boot
 entry 410b2fcc, dgo2_frontend
-entry 41166d6c, dgo2_command
 entry 41155310, dgo2_close
 entry 40ea99c8, dgo2_sflt
 
@@ -22,6 +21,11 @@ dgo2_hook_40f54308:
     adr x1, dgo2_worker
     orr w2, w2, #0x200
     b original_40c0020c
+
+.global dgo2_hook_41166d6c
+dgo2_hook_41166d6c:
+    mov x2, x30  /* distinguish native continuous still exposure and its deferred gate close */
+    b dgo2_command
 
 .global dgo2_hook_41177e0c
 dgo2_hook_41177e0c:

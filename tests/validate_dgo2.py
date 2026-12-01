@@ -279,7 +279,7 @@ class ImageGuest:
         self.edge(0x40ca9aa0, self.copy_text)
         self.edge(0x41184e48, self.map_text)
         self.edge(0x40d2bc8c, self.post)
-        self.edge(CALLBACK, lambda: self.forwards.append((self.reg(0), self.status().restore_pending)))
+        self.callback_stub = self.edge(CALLBACK, lambda: self.forwards.append((self.reg(0), self.status().restore_pending)))
         self.edge(0x41047a00, lambda: 1)  # pool present
         self.edge(0x41047478, self.pool_alloc)
         self.edge(0x40d2be54, self.readout_wait)
@@ -315,7 +315,7 @@ class ImageGuest:
             result = operation()
             self.uc.reg_write(UC_ARM64_REG_X0, result or 0)
             self.uc.reg_write(UC_ARM64_REG_PC, self.uc.reg_read(UC_ARM64_REG_X30))
-        self.uc.hook_add(UC_HOOK_CODE, invoke, begin=pc, end=pc)
+        return self.uc.hook_add(UC_HOOK_CODE, invoke, begin=pc, end=pc)
 
     def copy_text(self):
         dest, source, size = (self.reg(i) for i in (1, 2, 3))
@@ -624,6 +624,63 @@ class HookTests(unittest.TestCase):
                     self.assertEqual(g.read_bytes(VOLUME_PTR, 8), struct.pack("<Q", VOLUME))
                     self.assertEqual(g.read_bytes(VOLUME, len(VOL)), VOL)
                     self.assertEqual(g.prologues, set(PROLOGUES))
+
+    def test_continuous_lv_worker_close_and_stock_replay(self):
+        g = self.g
+        gate, callback, secondary = 0xa0496f62c, 0xa0496f668, 0xa029bdce8
+        g.uc.hook_del(g.callback_stub)
+        g.edge(0x411782d0, lambda: 0)  # stock entry/exit logging
+        g.edge(0x41178320, lambda: 0)
+        g.wr(secondary, 0)
+        g.wr(secondary+0x6c, 1)
+        g.uc.mem_write(0xa0496f4df, b"\x01")
+        # Select the worker's close branch. Run its real stack frame, BL, deferred
+        # callback, gate publication, callback clear and epilogue in the linked MAIN.
+        g.watch(0x40f543b4, lambda: g.uc.reg_write(UC_ARM64_REG_PC, site))
+        for pc in (0x40f5705c, 0x40f58780):
+            g.watch(pc, lambda: g.uc.reg_write(UC_ARM64_REG_PC, 0x40f58478))
+        at_return = []
+        g.watch(0x41161794, lambda: at_return.append((g.reg(0), g.status().phase, g.wake_count())))
+        oracle = StockSensor(STOCK, VOL)
+        oracle.uc.mem_write(CONTEXT+0x138, EXPOSURE)
+        replay = d.wire_oracle(VOL, 0, oracle.send(0, 9))["restore"]
+        for first, stop, site, handoff_first in ((0x41163ca0, 0x41163d04, 0x40f5877c, True),
+                                                (0x41163bbc, 0x41163c20, 0x40f57058, False)):
+            with self.subTest(site=hex(site)):
+                g.arm()
+                g.alloc()
+                wakes = g.wake_count()
+                g.send(5)
+                g.wr(gate, 2)
+                g.trace.clear()
+                call(g.uc, first, stop=stop)
+                self.assertEqual(g.trace[0], (0x20, bytes.fromhex("81015f01")))
+                self.assertEqual(g.read_bytes(gate, 4), struct.pack("<I", 1))
+                if handoff_first:
+                    call(g.uc, SFLT, STEP)
+                g.send(0x1f, secondary)  # Same register and value, unrelated caller.
+                g.quad(callback, 0)
+                g.dispatch(0x40)
+                self.assertEqual((g.status().phase, g.wake_count()), (3, wakes))
+
+                for failed in (True, False):
+                    g.quad(callback, 0x411647f0)
+                    g.fail_at = len(g.trace)+1 if failed else None
+                    g.dispatch(0x40)
+                    self.assertEqual(g.trace[-1], (0x1f, bytes.fromhex("81015f00")))
+                    self.assertEqual(at_return[-1], (2 if failed else 0, 3, wakes))
+                    self.assertEqual(g.read_bytes(callback, 8), bytes(8))
+                    self.assertEqual(g.read_bytes(gate, 4), struct.pack("<I", 2))
+                    if failed or not handoff_first:
+                        self.assertEqual((g.status().phase, g.wake_count()), (3, wakes))
+                if not handoff_first:
+                    call(g.uc, SFLT, STEP)
+                self.assertEqual((g.status().phase, g.wake_count()), (4, wakes+1))
+                g.trace.clear()
+                g.dispatch(0x200)
+                self.assertEqual(g.trace, [(c, p) for c in (5, 0x26, 9) for p in replay[c]])
+                s = g.status()
+                self.assertEqual((s.phase, s.restore_pending, s.restores, s.owned_units), (5, 0, s.shot, 0))
 
     def test_exposure_error_after_cg_preserves_partial_receipt_and_stock_values(self):
         g = self.g
